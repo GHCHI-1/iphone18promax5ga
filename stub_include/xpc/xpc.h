@@ -6,6 +6,7 @@
  * Symbols are provided by libxpc (re-exported by libSystem.B.dylib).
  */
 typedef void *xpc_object_t;
+typedef const void *xpc_type_t;
 
 #ifdef __cplusplus
 extern "C" {
