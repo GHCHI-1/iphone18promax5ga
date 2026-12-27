@@ -9,14 +9,17 @@
 - **适用前提**：美版**有锁**机器仍需配合原有可用的卡贴/解锁环境，**本工具不破解运营商网络锁**。
 
 ## 未签名安装包下载
-- **v1.4.0 (build 14)**：通过 GitHub Actions 云端自动构建（[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml) → 下载 Artifact `Operator5GA_1.4.0_b14_unsigned.ipa`，未签名，不包含任何开发者证书/描述文件）。
+- **v1.4.0 (build 14)（推荐，纯未签名）**：
+  - Release 页面：[运营商5GA助手 v1.4.0 (build 14)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0)
+  - 浏览器直链：[Operator5GA_1.4.0_b14_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.0_b14_unsigned.ipa)（`531,173` 字节，SHA-256：`7053c7db55a9f114941bfbfa280a74c130e551f84ea70d2eb1c8cbf73b50458b`）
+  - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
 - 历史稳定版备用：[Operator5GA_1.3.3_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/raw/refs/heads/main/packages/Operator5GA_1.3.3_unsigned.ipa)
 
 ### v1.4.0 (build 14) 更新说明
+- **修复双卡移动只有一张卡有 5GA 的问题**：`installOtherCarrierForSlot:` 在双移动 / 双联通 / 双电信场景下不再跳过另一张卡引用的共享 `73.0` / `74.0.2` Overlay，并统一将软链解析路径归一化至 `/private/var/`，两张卡均可正常写入生效。
+- **修复单移动能上网但无法接收短信（及非 `46000` 号段通话异常）的问题**：移除 `cmcc_official_742_clean.plist` 与自动模式中硬编码的 `IMSConfig.SIM.CarrierDomain`（`mnc000`），完全对齐官方 `CMCC_cn.ipcc`，由系统按 SIM 真实 IMSI 自动匹配归属域；PLMN 手动选项同步补齐 `46004`。
 - **四家运营商统一显式开启「独立 5G（SA）」开关**：覆盖移动 / 联通 / 电信 / 广电的 `73.0` 与 `74.0.2` Overlay（`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`），并保留 `5GA（NRCA）` 标识；主页卡片直接提示「独立5G已开」或「⚠️ 独立5G隐藏，点开启」。
-- **修复广电官方底稿缺失参数**：`cbn_official_base.plist` 由官方 `CBN_cn.ipcc` 深度合并重建，补齐此前缺失的 42 个 `IMSConfig` 子键。
-- **修复中国移动非 `46000` 号段无法打电话**：移除 `cmcc_official_742_clean.plist` 与自动模式中硬编码的 `IMSConfig.SIM.CarrierDomain`（`mnc000`），完全对齐官方 `CMCC_cn.ipcc`，由系统按 SIM 真实 IMSI 自动匹配归属域；PLMN 手动选项补齐 `46004`。
-- **修复双卡同运营商漏写共享 Overlay 与 `/var/mobile` 路径前缀误判**：`installOtherCarrierForSlot:` 在双移动/双联通/双电信场景下不再跳过另一张卡引用的共享 Overlay，并统一将软链解析路径归一化至 `/private/var/`。
+- **修复广电官方底稿缺失参数**：`cbn_official_base.plist` 由官方 `CBN_cn.ipcc` 深度合并重建，补齐此前缺失的 42 个 `IMSConfig` 子键，`cbn_73_fallback.plist` 补齐 `NRCA`。
 - **全新「安全备份与恢复」模块**：主页整卡入口支持创建全量手动快照、SHA-256 完整性校验、单文件 `.cbnbackup.json` 导出/导入（含越界路径拦截）、恢复前自动保存 `pre_restore_*` 安全点、保护 `original_baseline` 不可删除，并兼容旧版 `safe_manual_v1` 备份。
 - **界面精简与双收款码赞赏**：主页与赞赏页新增「支付宝 / 微信」切换及保存当前收款码；统一卡片对齐与按钮文案。
 
@@ -39,7 +42,7 @@
 许多旧工具（基于 CarrierLab / LockIPCC 思路）虽已能触发部分 5G 参数，但因缺乏完整的国内运营商 IMS 信令参数适配，IMS 注册与 IPv6 承载协商异常，常表现为开关飞行模式闪现一下 5G 后掉回 4G。本工具通过完整官方配置与官方 PRI 对齐大幅改善驻留稳定性。
 
 ## 使用方法
-1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.0_b14_unsigned.ipa`（从 Actions 下载）并安装（证书 7 天有效足够完成写入）。
+1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.0_b14_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
 2. 打开 App（纯本地运行，无任何联网上报），主页自动识别卡 1 / 卡 2 运营商。
 3. 点击对应卡片 **「开启 5G/5GA」**，工具会在写入前自动备份原配置并显示进度。若出现能上网但打不了电话，可先在右上角「更改」→「PLMN 归属域」切换归属域后再写入。
 4. 写入成功后 **手动关机再开机**（滑动关机，等屏幕全黑约 10 秒后再按电源键开机）。
