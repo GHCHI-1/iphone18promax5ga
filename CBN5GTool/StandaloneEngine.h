@@ -47,6 +47,16 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSDictionary *)deepDiagnosticSnapshotGrant:(BOOL)grant;
 - (void)startUsbPolling;
 
+// 安全备份管理（Documents/SafeBackups，同时兼容既有 original_baseline / install_* / safe_manual_v1）
+- (NSString *)safeBackupsRootDir;
+- (NSArray<NSDictionary *> *)listAllBackups;
+- (nullable NSDictionary *)createManualBackupWithNote:(nullable NSString *)note error:(NSError *_Nullable *_Nullable)error;
+- (NSDictionary *)verifyBackupAtPath:(NSString *)backupPath;
+- (BOOL)restoreFromBackupPath:(NSString *)backupPath error:(NSError *_Nullable *_Nullable)error;
+- (BOOL)deleteBackupAtPath:(NSString *)backupPath error:(NSError *_Nullable *_Nullable)error;
+- (nullable NSURL *)exportBackupAtPath:(NSString *)backupPath error:(NSError *_Nullable *_Nullable)error;
+- (nullable NSDictionary *)importBackupFromURL:(NSURL *)fileURL error:(NSError *_Nullable *_Nullable)error;
+
 @property (nonatomic, copy, nullable) CBNProgressBlock progressHandler;
 - (void)log:(NSString *)fmt, ... NS_FORMAT_FUNCTION(1, 2);
 - (NSString *)carrierNameForSlot:(NSString *)slot;

@@ -489,7 +489,7 @@
 	<key>Show4GSwitch</key>
 	<true/>
 	<key>Show5GStandaloneSwitch</key>
-	<false/>
+	<true/>
 	<key>Show5GSwitch</key>
 	<true/>
 	<key>Show5GWarningUnsupportedCarrier</key>

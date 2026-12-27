@@ -119,7 +119,16 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 @interface DonateViewController : UIViewController
 @end
-@implementation DonateViewController
+@implementation DonateViewController {
+    UISegmentedControl *_paySeg;
+    UIImageView *_qrView;
+    UIButton *_saveBtn;
+}
+- (UIImage *)currentQRImage {
+    NSString *res = (_paySeg.selectedSegmentIndex == 1) ? @"donate_wechat" : @"donate_qr";
+    NSString *p = [[NSBundle mainBundle] pathForResource:res ofType:@"jpg"];
+    return p ? [UIImage imageWithContentsOfFile:p] : nil;
+}
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"赞赏支持";
@@ -128,25 +137,27 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:scroll];
 
-    UIImage *img = nil;
-    NSString *p = [[NSBundle mainBundle] pathForResource:@"donate_qr" ofType:@"jpg"];
-    if (p) img = [UIImage imageWithContentsOfFile:p];
-
     UILabel *tip = MKLabel(@"如果这个小工具帮到了你，欢迎请作者喝杯奶茶 ☕\n（自愿赞赏，不影响任何功能使用）", 14, UIFontWeightRegular, CBNSub());
     tip.textAlignment = NSTextAlignmentCenter;
 
-    UIImageView *iv = [[UIImageView alloc] initWithImage:img];
-    iv.contentMode = UIViewContentModeScaleAspectFit;
-    iv.layer.cornerRadius = 12;
-    iv.clipsToBounds = YES;
-    iv.backgroundColor = [UIColor whiteColor];
-    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    _paySeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信支付"]];
+    _paySeg.selectedSegmentIndex = 0;
+    [_paySeg addTarget:self action:@selector(onPayChannelChanged) forControlEvents:UIControlEventValueChanged];
+    _paySeg.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIButton *saveBtn = MKBtn(img ? @"保存收款码到相册" : @"未找到收款码图片", CBNBlue(), [UIColor whiteColor], 12);
-    [saveBtn.heightAnchor constraintEqualToConstant:48].active = YES;
-    [saveBtn addTarget:self action:@selector(onSave:) forControlEvents:UIControlEventTouchUpInside];
+    UIImage *img = [self currentQRImage];
+    _qrView = [[UIImageView alloc] initWithImage:img];
+    _qrView.contentMode = UIViewContentModeScaleAspectFit;
+    _qrView.layer.cornerRadius = 12;
+    _qrView.clipsToBounds = YES;
+    _qrView.backgroundColor = [UIColor whiteColor];
+    _qrView.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[tip, iv, saveBtn]];
+    _saveBtn = MKBtn(img ? @"保存当前收款码到相册" : @"未找到收款码图片", CBNBlue(), [UIColor whiteColor], 12);
+    [_saveBtn.heightAnchor constraintEqualToConstant:48].active = YES;
+    [_saveBtn addTarget:self action:@selector(onSave:) forControlEvents:UIControlEventTouchUpInside];
+
+    UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[tip, _paySeg, _qrView, _saveBtn]];
     st.axis = UILayoutConstraintAxisVertical;
     st.spacing = 18;
     st.translatesAutoresizingMaskIntoConstraints = NO;
@@ -160,12 +171,16 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [st.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-24],
         [st.leadingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.leadingAnchor constant:24],
         [st.trailingAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.trailingAnchor constant:-24],
-        [iv.heightAnchor constraintEqualToConstant:360]
+        [_qrView.heightAnchor constraintEqualToConstant:360]
     ]];
 }
+- (void)onPayChannelChanged {
+    UIImage *img = [self currentQRImage];
+    _qrView.image = img;
+    [_saveBtn setTitle:(img ? @"保存当前收款码到相册" : @"未找到收款码图片") forState:UIControlStateNormal];
+}
 - (void)onSave:(UIButton *)sender {
-    NSString *p = [[NSBundle mainBundle] pathForResource:@"donate_qr" ofType:@"jpg"];
-    UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
+    UIImage *img = [self currentQRImage];
     if (!img) return;
     sender.enabled = NO;
     UIImageWriteToSavedPhotosAlbum(img, self, @selector(imgSaved:didFinishSavingWithError:contextInfo:), (__bridge void *)sender);
@@ -346,6 +361,423 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 }
 @end
 
+#pragma mark - 安全备份管理页
+
+@interface BackupManagerViewController : UITableViewController <UIDocumentPickerDelegate>
+@property (nonatomic, copy, nullable) void (^onBackupsChanged)(void);
+@end
+
+@implementation BackupManagerViewController {
+    StandaloneEngine *_eng;
+    NSArray<NSDictionary *> *_manualBackups;
+    NSArray<NSDictionary *> *_autoBackups;
+    BOOL _busy;
+    UIActivityIndicatorView *_spinner;
+}
+
+- (instancetype)init {
+    self = [super initWithStyle:UITableViewStyleInsetGrouped];
+    if (self) {
+        self.title = @"安全备份与恢复";
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = CBNBg();
+    self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+    _eng = [StandaloneEngine sharedEngine];
+    _manualBackups = @[];
+    _autoBackups = @[];
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 68;
+
+    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithTitle:@"新建备份" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
+    self.navigationItem.rightBarButtonItem = addBtn;
+
+    _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+    _spinner.hidesWhenStopped = YES;
+    [self reloadBackups];
+}
+
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    [self reloadBackups];
+}
+
+- (void)reloadBackups {
+    NSArray<NSDictionary *> *all = [_eng listAllBackups] ?: @[];
+    NSMutableArray *manual = [NSMutableArray array];
+    NSMutableArray *autos = [NSMutableArray array];
+    for (NSDictionary *bk in all) {
+        if ([bk[@"kind"] isEqualToString:@"manual"]) [manual addObject:bk];
+        else [autos addObject:bk];
+    }
+    _manualBackups = manual;
+    _autoBackups = autos;
+    [self.tableView reloadData];
+    if (self.onBackupsChanged) self.onBackupsChanged();
+}
+
+- (void)setBusyState:(BOOL)busy title:(NSString *)title {
+    _busy = busy;
+    self.navigationItem.rightBarButtonItem.enabled = !busy;
+    self.navigationItem.hidesBackButton = busy;
+    self.tableView.userInteractionEnabled = !busy;
+    if (busy) {
+        self.title = title ?: @"处理中…";
+        [_spinner startAnimating];
+        self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithCustomView:_spinner];
+    } else {
+        self.title = @"安全备份与恢复";
+        [_spinner stopAnimating];
+        self.navigationItem.leftBarButtonItem = nil;
+    }
+}
+
+- (void)showSimpleAlert:(NSString *)title msg:(NSString *)msg {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (BOOL)ensureAccessForBackupOp {
+    @try {
+        if ([_eng ensureSystemAccess]) return YES;
+        [_eng warmHotdogServices];
+    } @catch (__unused NSException *ex) {}
+    for (int i = 0; i < 6; i++) {
+        usleep(1500000);
+        @try {
+            if ([_eng ensureSystemAccess]) return YES;
+        } @catch (__unused NSException *ex) {}
+    }
+    return NO;
+}
+
+- (NSString *)formatBytes:(unsigned long long)bytes {
+    if (bytes < 1024) return [NSString stringWithFormat:@"%llu B", bytes];
+    if (bytes < 1024 * 1024) return [NSString stringWithFormat:@"%.1f KB", (double)bytes / 1024.0];
+    return [NSString stringWithFormat:@"%.2f MB", (double)bytes / (1024.0 * 1024.0)];
+}
+
+- (void)onCreateBackupTapped {
+    if (_busy) return;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"创建安全备份"
+                                                              message:@"将完整保存双卡全部软链、Overlay 所有配置及四家 PRI/签名素材，并自动做 SHA-256 校验。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"备份备注（例如：重刷前正常5GA状态）";
+        tf.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"立即备份" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        NSString *note = a.textFields.firstObject.text ?: @"";
+        [ws runCreateBackupWithNote:note];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)runCreateBackupWithNote:(NSString *)note {
+    [self setBusyState:YES title:@"正在备份…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        StandaloneEngine *engRef = sBg->_eng;
+        BOOL okA = [sBg ensureAccessForBackupOp];
+        NSDictionary *created = nil;
+        NSError *err = nil;
+        if (!okA) {
+            err = [NSError errorWithDomain:@"SAGA" code:1001 userInfo:@{NSLocalizedDescriptionKey: @"暂时未获取系统目录读取权限，请保持屏幕常亮后重试。"}];
+        } else {
+            @try { created = [engRef createManualBackupWithNote:note error:&err]; }
+            @catch (NSException *ex) { err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"备份异常"}]; }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            [s reloadBackups];
+            if (created) {
+                [s showSimpleAlert:@"安全备份成功 ✅"
+                               msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过 SHA-256 完整性校验，保存在 Documents/SafeBackups。",
+                                    created[@"title"] ?: @"手动备份", created[@"linkCount"] ?: @0, created[@"overlayCount"] ?: @0, created[@"extraFileCount"] ?: @0]];
+            } else {
+                [s showSimpleAlert:@"备份未完成" msg:(err.localizedDescription ?: @"未知错误")];
+            }
+        });
+    });
+}
+
+- (void)onImportBackupTapped {
+    if (_busy) return;
+    @try {
+        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.json", @"public.data"] inMode:UIDocumentPickerModeImport];
+        picker.delegate = self;
+        picker.allowsMultipleSelection = NO;
+        [self presentViewController:picker animated:YES completion:nil];
+    } @catch (NSException *ex) {
+        [self showSimpleAlert:@"无法打开文件选择器" msg:(ex.reason ?: @"请在「文件」App 或爱思/数据线中管理 .cbnbackup.json。")];
+    }
+}
+
+- (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    NSURL *url = urls.firstObject;
+    if (!url) return;
+    [self setBusyState:YES title:@"正在导入…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        StandaloneEngine *engRef = sBg->_eng;
+        NSError *err = nil;
+        NSDictionary *imp = nil;
+        @try { imp = [engRef importBackupFromURL:url error:&err]; }
+        @catch (NSException *ex) { err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"导入异常"}]; }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            [s reloadBackups];
+            if (imp) {
+                [s showSimpleAlert:@"导入成功 ✅"
+                               msg:[NSString stringWithFormat:@"已校验并导入：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个",
+                                    imp[@"title"] ?: @"", imp[@"linkCount"] ?: @0, imp[@"overlayCount"] ?: @0, imp[@"extraFileCount"] ?: @0]];
+            } else {
+                [s showSimpleAlert:@"导入未完成" msg:(err.localizedDescription ?: @"文件格式或校验未通过。")];
+            }
+        });
+    });
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    if (section == 0) return @"快捷操作";
+    if (section == 1) return [NSString stringWithFormat:@"手动安全备份（%lu）", (unsigned long)_manualBackups.count];
+    return [NSString stringWithFormat:@"自动快照与原始基线（%lu）", (unsigned long)_autoBackups.count];
+}
+
+- (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+    if (section == 2) return @"每次恢复前会自动保存一个 pre_restore_* 安全点，可随时反悔；original_baseline 受保护不可删除。兼容旧版 SafeBackups（safe_manual_v1）。";
+    return nil;
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 2;
+    if (section == 1) return MAX((NSInteger)1, (NSInteger)_manualBackups.count);
+    return MAX((NSInteger)1, (NSInteger)_autoBackups.count);
+}
+
+- (NSDictionary *)backupForIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 1 && _manualBackups.count > 0) return _manualBackups[indexPath.row];
+    if (indexPath.section == 2 && _autoBackups.count > 0) return _autoBackups[indexPath.row];
+    return nil;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    if (indexPath.section == 0) {
+        UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"ActionCell"];
+        if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"ActionCell"];
+        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+        cell.textLabel.textColor = CBNBlue();
+        cell.textLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
+        cell.detailTextLabel.textColor = CBNSub();
+        cell.detailTextLabel.numberOfLines = 0;
+        if (indexPath.row == 0) {
+            cell.textLabel.text = @"立即创建安全备份";
+            cell.detailTextLabel.text = @"保存双卡全部软链、Overlay 全量配置与四家 PRI 素材（带 SHA-256 校验）";
+        } else {
+            cell.textLabel.text = @"导入外部备份文件";
+            cell.detailTextLabel.text = @"从「文件」App 导入本工具导出的 .cbnbackup.json 备份包";
+        }
+        return cell;
+    }
+
+    NSDictionary *bk = [self backupForIndexPath:indexPath];
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"BackupCell"];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"BackupCell"];
+    if (!bk) {
+        cell.textLabel.text = (indexPath.section == 1) ? @"暂无手动安全备份" : @"暂无自动快照或原始基线";
+        cell.textLabel.textColor = CBNSub();
+        cell.textLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightRegular];
+        cell.detailTextLabel.text = @"";
+        cell.accessoryType = UITableViewCellAccessoryNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+        return cell;
+    }
+
+    NSString *kind = bk[@"kind"] ?: @"auto";
+    NSString *badge = @"";
+    if ([kind isEqualToString:@"baseline"]) badge = @"[基线] ";
+    else if ([kind isEqualToString:@"pre_restore"]) badge = @"[恢复前] ";
+    else if ([kind isEqualToString:@"auto"]) badge = @"[自动] ";
+    cell.textLabel.text = [badge stringByAppendingString:(bk[@"title"] ?: bk[@"id"] ?: @"备份")];
+    cell.textLabel.textColor = CBNInk();
+    cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+
+    NSString *szStr = [self formatBytes:[bk[@"totalBytes"] unsignedLongLongValue]];
+    NSMutableString *detail = [NSMutableString stringWithFormat:@"%@ · %@\n软链 %@ · Overlay %@ · 素材 %@",
+        bk[@"createdAt"] ?: @"", szStr, bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
+    if (![bk[@"hasDirMeta"] boolValue]) [detail appendString:@" · 旧版兼容"];
+    if (![bk[@"canDelete"] boolValue]) [detail appendString:@" · 受保护"];
+    cell.detailTextLabel.text = detail;
+    cell.detailTextLabel.textColor = CBNSub();
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    cell.detailTextLabel.numberOfLines = 0;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    if (_busy) return;
+    if (indexPath.section == 0) {
+        if (indexPath.row == 0) [self onCreateBackupTapped];
+        else [self onImportBackupTapped];
+        return;
+    }
+    NSDictionary *bk = [self backupForIndexPath:indexPath];
+    if (!bk) return;
+    NSString *path = bk[@"path"];
+    NSString *title = bk[@"title"] ?: bk[@"id"] ?: @"备份";
+    UITableViewCell *cell = [tableView cellForRowAtIndexPath:indexPath];
+
+    NSString *msg = [NSString stringWithFormat:@"目录：%@\n时间：%@\n大小：%@\n软链 %@ · Overlay %@ · 素材 %@",
+        bk[@"id"] ?: @"", bk[@"createdAt"] ?: @"", [self formatBytes:[bk[@"totalBytes"] unsignedLongLongValue]],
+        bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+
+    [sheet addAction:[UIAlertAction actionWithTitle:@"完整性校验（SHA-256）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws runVerifyBackupAtPath:path title:title];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"从该备份完整恢复" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws confirmRestoreBackupAtPath:path title:title];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"导出备份文件（.cbnbackup.json）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws runExportBackupAtPath:path anchorView:cell];
+    }]];
+    if ([bk[@"canDelete"] boolValue]) {
+        [sheet addAction:[UIAlertAction actionWithTitle:@"删除此备份" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+            [ws confirmDeleteBackupAtPath:path title:title];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = cell ?: self.view;
+    sheet.popoverPresentationController.sourceRect = cell ? cell.bounds : self.view.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)runVerifyBackupAtPath:(NSString *)path title:(NSString *)title {
+    [self setBusyState:YES title:@"校验中…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        NSDictionary *ver = [sBg->_eng verifyBackupAtPath:path];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            [s showSimpleAlert:title msg:(ver[@"summary"] ?: @"无校验结果")];
+        });
+    });
+}
+
+- (void)confirmRestoreBackupAtPath:(NSString *)path title:(NSString *)title {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"从「%@」完整恢复？", title]
+                                                              message:@"恢复前会自动校验 SHA-256，并先保存当前状态为 pre_restore_* 安全点（选错也能随时还原）。\n\n恢复完成后需【手动关机再开机】生效。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确认恢复" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+        [ws runRestoreBackupAtPath:path title:title];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)runRestoreBackupAtPath:(NSString *)path title:(NSString *)title {
+    [self setBusyState:YES title:@"正在恢复…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        StandaloneEngine *engRef = sBg->_eng;
+        BOOL okA = [sBg ensureAccessForBackupOp];
+        BOOL ok = NO;
+        NSError *err = nil;
+        if (!okA) {
+            err = [NSError errorWithDomain:@"SAGA" code:1001 userInfo:@{NSLocalizedDescriptionKey: @"暂时未获取系统目录写入权限，未做任何改动。"}];
+        } else {
+            @try { ok = [engRef restoreFromBackupPath:path error:&err]; }
+            @catch (NSException *ex) { err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"恢复异常"}]; }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            [s reloadBackups];
+            if (ok) {
+                [s showSimpleAlert:@"恢复完成 ✅"
+                               msg:[NSString stringWithFormat:@"已还原备份「%@」，恢复前状态已自动保存为 pre_restore_* 安全点。\n\n请【手动关机再开机】使配置生效。", title]];
+            } else {
+                [s showSimpleAlert:@"恢复未完成" msg:(err.localizedDescription ?: @"未知错误")];
+            }
+        });
+    });
+}
+
+- (void)runExportBackupAtPath:(NSString *)path anchorView:(UIView *)anchor {
+    [self setBusyState:YES title:@"打包导出…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        NSError *err = nil;
+        NSURL *outURL = nil;
+        @try { outURL = [sBg->_eng exportBackupAtPath:path error:&err]; }
+        @catch (NSException *ex) { err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"导出异常"}]; }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            if (outURL) {
+                UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[outURL] applicationActivities:nil];
+                av.popoverPresentationController.sourceView = anchor ?: s.view;
+                av.popoverPresentationController.sourceRect = anchor ? anchor.bounds : s.view.bounds;
+                [s presentViewController:av animated:YES completion:nil];
+            } else {
+                [s showSimpleAlert:@"导出未完成" msg:(err.localizedDescription ?: @"未知错误")];
+            }
+        });
+    });
+}
+
+- (void)confirmDeleteBackupAtPath:(NSString *)path title:(NSString *)title {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"删除此备份？"
+                                                              message:[NSString stringWithFormat:@"删除「%@」后不可撤销（不影响手机当前已生效的配置）。", title]
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"删除" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+        BackupManagerViewController *s = ws;
+        if (!s) return;
+        NSError *err = nil;
+        BOOL ok = [s->_eng deleteBackupAtPath:path error:&err];
+        [s reloadBackups];
+        if (!ok) [s showSimpleAlert:@"删除失败" msg:(err.localizedDescription ?: @"未知错误")];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+@end
+
 #pragma mark - 单张 SIM 卡视图模型
 
 @interface SimCardBox : NSObject
@@ -382,11 +814,14 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     BOOL _refreshInFlight;
     BOOL _autoWarmTried;
     NSTimer *_statusTimer;
+    UILabel *_backupSubLabel;
+    UISegmentedControl *_donateSeg;
+    UIImageView *_donateIV;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    CBNTraceLog(@"ViewController v1.3.3 clean UI viewDidLoad enter");
+    CBNTraceLog(@"ViewController v1.3.3 (build 14) UI viewDidLoad enter");
     self.title = @"5GA 助手";
     self.view.backgroundColor = CBNBg();
     self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
@@ -422,6 +857,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    [self refreshBackupCardSummary];
     [self startStatusTimer];
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{ [ws refreshBothSlotsReadOnly]; });
@@ -501,6 +937,42 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [_rootStack addArrangedSubview:_box1.cardView];
     [_rootStack addArrangedSubview:_box2.cardView];
 
+    // 安全备份与恢复（整卡可点击）
+    UIView *backupCard = [[UIView alloc] init];
+    backupCard.backgroundColor = [UIColor whiteColor];
+    backupCard.layer.cornerRadius = 18.0;
+    backupCard.layer.borderWidth = 0.5;
+    backupCard.layer.borderColor = [UIColor colorWithWhite:0.89 alpha:1].CGColor;
+    backupCard.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *bkTitle = MKLabel(@"安全备份与恢复", 17, UIFontWeightSemibold, CBNInk());
+    bkTitle.userInteractionEnabled = NO;
+    UILabel *bkArrow = MKLabel(@"›", 26, UIFontWeightRegular, CBNSub());
+    bkArrow.userInteractionEnabled = NO;
+    _backupSubLabel = MKLabel(@"创建手动快照 / SHA-256 校验 / 导入导出 / 整机回滚", 12, UIFontWeightRegular, CBNSub());
+    _backupSubLabel.userInteractionEnabled = NO;
+
+    [backupCard addSubview:bkTitle];
+    [backupCard addSubview:bkArrow];
+    [backupCard addSubview:_backupSubLabel];
+    [NSLayoutConstraint activateConstraints:@[
+        [bkTitle.topAnchor constraintEqualToAnchor:backupCard.topAnchor constant:14],
+        [bkTitle.leadingAnchor constraintEqualToAnchor:backupCard.leadingAnchor constant:18],
+        [bkTitle.trailingAnchor constraintLessThanOrEqualToAnchor:bkArrow.leadingAnchor constant:-8],
+        [bkArrow.centerYAnchor constraintEqualToAnchor:backupCard.centerYAnchor],
+        [bkArrow.trailingAnchor constraintEqualToAnchor:backupCard.trailingAnchor constant:-18],
+        [_backupSubLabel.topAnchor constraintEqualToAnchor:bkTitle.bottomAnchor constant:4],
+        [_backupSubLabel.leadingAnchor constraintEqualToAnchor:bkTitle.leadingAnchor],
+        [_backupSubLabel.trailingAnchor constraintLessThanOrEqualToAnchor:bkArrow.leadingAnchor],
+        [_backupSubLabel.bottomAnchor constraintEqualToAnchor:backupCard.bottomAnchor constant:-14],
+        [backupCard.heightAnchor constraintGreaterThanOrEqualToConstant:72]
+    ]];
+    backupCard.userInteractionEnabled = YES;
+    [backupCard addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onOpenBackups)]];
+    backupCard.accessibilityTraits = UIAccessibilityTraitButton;
+    [_rootStack addArrangedSubview:backupCard];
+    [self refreshBackupCardSummary];
+
     // 问题指南（独立醒目入口卡）
     UIView *guideCard = [[UIView alloc] init];
     guideCard.backgroundColor = [UIColor whiteColor];
@@ -555,8 +1027,12 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     UILabel *dTip = MKLabel(@"如果小工具帮到了你，欢迎请作者喝杯奶茶（自愿赞赏）", 12, UIFontWeightRegular, CBNSub());
     dTip.numberOfLines = 0;
 
-    NSString *qrPath = [[NSBundle mainBundle] pathForResource:@"donate_qr" ofType:@"jpg"];
-    UIImage *qrImg = qrPath ? [UIImage imageWithContentsOfFile:qrPath] : nil;
+    _donateSeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信支付"]];
+    _donateSeg.selectedSegmentIndex = 0;
+    [_donateSeg addTarget:self action:@selector(onDonateChannelChanged) forControlEvents:UIControlEventValueChanged];
+    _donateSeg.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIImage *qrImg = [self currentDonateQRImage];
     UIImageView *iv = [[UIImageView alloc] initWithImage:qrImg];
     iv.contentMode = UIViewContentModeScaleAspectFit;
     iv.backgroundColor = [UIColor whiteColor];
@@ -565,6 +1041,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     iv.translatesAutoresizingMaskIntoConstraints = NO;
     iv.userInteractionEnabled = YES;
     [iv addGestureRecognizer:[[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(onSaveDonateGesture:)]];
+    _donateIV = iv;
 
     UIView *ivWrap = [[UIView alloc] init];
     ivWrap.translatesAutoresizingMaskIntoConstraints = NO;
@@ -577,7 +1054,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [iv.heightAnchor constraintEqualToConstant:315]
     ]];
 
-    UIButton *saveQrBtn = MKBtn(@"保存收款码到相册（或长按图片）", [UIColor colorWithRed:0.93 green:0.96 blue:1.0 alpha:1], CBNBlue(), 10);
+    UIButton *saveQrBtn = MKBtn(@"保存当前收款码到相册（或长按图片）", [UIColor colorWithRed:0.93 green:0.96 blue:1.0 alpha:1], CBNBlue(), 10);
     saveQrBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     saveQrBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [saveQrBtn.heightAnchor constraintEqualToConstant:36].active = YES;
@@ -590,10 +1067,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [saveQrBtn.topAnchor constraintEqualToAnchor:btnWrap.topAnchor],
         [saveQrBtn.bottomAnchor constraintEqualToAnchor:btnWrap.bottomAnchor],
         [saveQrBtn.centerXAnchor constraintEqualToAnchor:btnWrap.centerXAnchor],
-        [saveQrBtn.widthAnchor constraintEqualToConstant:230]
+        [saveQrBtn.widthAnchor constraintEqualToConstant:250]
     ]];
 
-    UIStackView *dStack = [[UIStackView alloc] initWithArrangedSubviews:@[dTitle, dTip, ivWrap, btnWrap]];
+    UIStackView *dStack = [[UIStackView alloc] initWithArrangedSubviews:@[dTitle, dTip, _donateSeg, ivWrap, btnWrap]];
     dStack.axis = UILayoutConstraintAxisVertical;
     dStack.spacing = 10;
     dStack.alignment = UIStackViewAlignmentFill;
@@ -615,7 +1092,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [bLogs addTarget:self action:@selector(onOpenLogs) forControlEvents:UIControlEventTouchUpInside];
     [_rootStack addArrangedSubview:bLogs];
 
-    UILabel *ver = MKLabel(@"v1.3.3 · 支持移动 / 广电 / 联通 / 电信", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
+    UILabel *ver = MKLabel(@"v1.3.3 (build 14) · 四家独立5G开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
 }
@@ -801,6 +1278,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         if (sub.length) [sub appendString:@" · "];
         [sub appendFormat:@"PRI %@", priVer];
     }
+    if (ready && st[@"sa_switch_on"] != nil) {
+        if (sub.length) [sub appendString:@" · "];
+        [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G开关已开" : @"⚠️ 独立5G开关隐藏(重刷开启)")];
+    }
     if (!simMc.length && !ready) {
         if (sub.length) [sub appendString:@" · "];
         [sub appendString:@"未读到 SIM 码可点「更改」"];
@@ -876,11 +1357,12 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [entries addObject:@[@"46006", @"46006", @"unicom"]];
         [entries addObject:@[@"46010", @"46010", @"unicom"]];
     } else if ([cType isEqualToString:@"cmcc"]) {
-        [entries addObject:@[@"自动（官方默认 mnc000）", @"auto", @"cmcc"]];
+        [entries addObject:@[@"自动（跟随 SIM 归属域，推荐）", @"auto", @"cmcc"]];
         [entries addObject:@[@"46000", @"46000", @"cmcc"]];
         [entries addObject:@[@"46002", @"46002", @"cmcc"]];
-        [entries addObject:@[@"46008", @"46008", @"cmcc"]];
+        [entries addObject:@[@"46004", @"46004", @"cmcc"]];
         [entries addObject:@[@"46007", @"46007", @"cmcc"]];
+        [entries addObject:@[@"46008", @"46008", @"cmcc"]];
     } else if ([cType isEqualToString:@"telecom"]) {
         [entries addObject:@[@"自动（官方默认 mnc011）", @"auto", @"telecom"]];
         [entries addObject:@[@"46011", @"46011", @"telecom"]];
@@ -1100,10 +1582,37 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 - (void)finishBusyAndRefresh {
     eng.progressHandler = nil;
     [self setBusyUI:NO];
+    [self refreshBackupCardSummary];
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{
         if (ws) [ws refreshBothSlotsReadOnly];
     });
+}
+
+- (void)refreshBackupCardSummary {
+    if (!_backupSubLabel) return;
+    NSArray<NSDictionary *> *all = [eng listAllBackups] ?: @[];
+    if (all.count == 0) {
+        _backupSubLabel.text = @"暂无备份，点此创建手动安全备份或导入备份文件";
+        return;
+    }
+    NSUInteger manualCnt = 0;
+    for (NSDictionary *bk in all) {
+        if ([bk[@"kind"] isEqualToString:@"manual"]) manualCnt++;
+    }
+    NSDictionary *latest = all.firstObject;
+    _backupSubLabel.text = [NSString stringWithFormat:@"共 %lu 份备份（手动 %lu）· 最近 %@",
+        (unsigned long)all.count, (unsigned long)manualCnt, latest[@"createdAt"] ?: @""];
+}
+
+- (void)onOpenBackups {
+    if (_isBusy) return;
+    BackupManagerViewController *vc = [[BackupManagerViewController alloc] init];
+    __weak typeof(self) ws = self;
+    vc.onBackupsChanged = ^{
+        [ws refreshBackupCardSummary];
+    };
+    [self.navigationController pushViewController:vc animated:YES];
 }
 
 - (void)showAlert:(NSString *)title msg:(NSString *)msg {
@@ -1130,9 +1639,18 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     if (gr.state == UIGestureRecognizerStateBegan) [self saveDonateImageToAlbum];
 }
 
+- (UIImage *)currentDonateQRImage {
+    NSString *res = (_donateSeg && _donateSeg.selectedSegmentIndex == 1) ? @"donate_wechat" : @"donate_qr";
+    NSString *p = [[NSBundle mainBundle] pathForResource:res ofType:@"jpg"];
+    return p ? [UIImage imageWithContentsOfFile:p] : nil;
+}
+
+- (void)onDonateChannelChanged {
+    if (_donateIV) _donateIV.image = [self currentDonateQRImage];
+}
+
 - (void)saveDonateImageToAlbum {
-    NSString *p = [[NSBundle mainBundle] pathForResource:@"donate_qr" ofType:@"jpg"];
-    UIImage *img = p ? [UIImage imageWithContentsOfFile:p] : nil;
+    UIImage *img = [self currentDonateQRImage];
     if (!img) { [self showAlert:@"提示" msg:@"未找到收款码图片"]; return; }
     UIImageWriteToSavedPhotosAlbum(img, self, @selector(donateImgSaved:didFinishSavingWithError:contextInfo:), NULL);
 }
@@ -1159,13 +1677,13 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         "• 仍不行：回来点对应卡片的「恢复配置」，关机重启还原官方配置。\n\n"
         "## 5. 能上网但打不了电话（VoLTE / VoNR）怎么办？\n"
         "• 原理：上网和打电话是两套通道。打电话需要先注册到运营商的 IMS 语音核心网，IMS 归属域与 PLMN（如联通 46001/46009、移动 46000/46002/46008）绑定。若写入的 IMS 归属域与你 SIM 卡真实归属不一致，就会出现能上网但打不了电话。\n"
-        "• 解决办法：先点本卡右上角「更改」→「PLMN 归属域」。默认选「自动」（由系统按 SIM 卡真实 IMSI 匹配，多数卡适用）；若仍打不了，手动切换具体 PLMN（例如 46009 与 46001 互换测试，移动换 46002 / 46008 / 46000），选好后点「开启 5G/5GA」重新写入，再【关机重启】测试通话。\n"
+        "• 解决办法：新版「自动」模式已对齐官方原生配置，移除了移动（mnc000）和联通（mnc001）的硬编码 CarrierDomain，请先更新后点「开启 5G/5GA」重新写入并关机重启。若仍打不了，点本卡右上角「更改」→「PLMN 归属域」手动切换具体 PLMN（如联通 46001/46009，移动 46000/46002/46004/46007/46008），写入后【关机重启】测试通话。\n"
         "• 也请确认：该号码本身已开通 VoLTE 高清通话业务，卡贴解锁处于正常状态。\n\n"
-        "## 6. 四家运营商方案与安全说明\n"
-        "• 广电：沿用已验证的官方 6.2.162 PRI + 广电官方配置流程。\n"
-        "• 移动 / 联通 / 电信：统一使用各运营商官方 74.0.2 完整参数（保留官方 IMS 信令参数），写入官方配套 PRI，73.0 与 74.0.2 保持一致，且保持原生运营商包软链指向。\n"
-        "• 所有写入前都会自动备份原文件；任何一步写入失败会自动回滚到写入前状态。\n"
-        "• 「恢复配置」只还原当前这一张卡的软链与配置文件，不会把另一张卡的配置内容回滚掉（公共目录写入权限会恢复原生状态）。\n\n"
+        "## 6. 四家运营商方案、独立 5G 开关与安全备份说明\n"
+        "• 移动 / 联通 / 电信 / 广电：四家均已显式打开「独立 5G（SA）」开关（Show5GStandaloneSwitch = YES、Enable5GStandaloneByDefault = YES）并保留 5GA（NRCA）标识；广电官方底稿已补齐完整 IMSConfig 参数。\n"
+        "• 移动 / 联通 / 电信：使用各运营商官方 74.0.2 完整参数（保留官方 IMS 信令参数），写入官方配套 PRI，73.0 与 74.0.2 保持一致，并保持原生运营商包软链指向。\n"
+        "• 新安全备份管理：主页点「安全备份与恢复」可一键创建含双卡软链、全部 Overlay 与四家 PRI 素材的手动快照（带 SHA-256 校验），支持列表查看、校验、导出/导入 .cbnbackup.json 与整机恢复；每次恢复前会自动保存 pre_restore_* 安全点，original_baseline 受保护不可删除，且兼容旧版 safe_manual_v1 备份。\n"
+        "• 卡片「恢复配置」则只还原当前这一张卡的软链与配置文件，不会把另一张卡的配置内容回滚掉（公共目录写入权限会恢复原生状态）。\n\n"
         "## 7. 卡贴菜单改不动配置？\n"
         "开启后会开启目录防回写锁（防止系统 OTA 把 5GA 刷掉）。如果要用卡贴菜单切运营商或重新解锁，先在本 App 对那张卡点「恢复配置」，再进卡贴菜单操作。\n\n"
         "## 8. 签名到期了，5GA 会失效吗？\n"

@@ -4,6 +4,8 @@
 <dict>
 	<key>CarrierName</key>
 	<string>中国广电</string>
+	<key>DataIndicatorOverrideForNRMmwave</key>
+	<string>NRCA</string>
 	<key>DerPriFileName</key>
 	<string>../../../../../../private/var/mobile/Library/Carrier Bundles/CarrierLab.bundle/overrides_V53_V54_V57.der.pri</string>
 	<key>DerPriFileVersion</key>
