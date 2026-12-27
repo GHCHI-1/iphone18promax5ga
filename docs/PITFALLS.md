@@ -1,0 +1,49 @@
+# 踩坑错题本（PITFALLS）
+
+记录真实设备日志、官方 IPCC 对比与云端 CI 中踩过的坑，避免后续版本重犯。
+
+## 1. 「独立 5G」开关消失但仍有 5GA
+- **现象**：移动与广电设置里的「独立 5G」开关全部消失，但状态栏/测速仍有 5GA，底层日志仍驻留 `kRatNR`（`3GPP-NR-TDD`）。
+- **根因**：苹果官方 `iPhone17 74.0.2/*.ipcc`（四家全部）原生设置均为 `Show5GStandaloneSwitch = False`、`Enable5GStandaloneByDefault = True`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`。旧版 `v1.3.1～v1.3.3` 用默认 `False` 的底稿覆写移动，且对广电只改 `DerPri` 两键不动开关。
+- **修复**：四家 Overlay 底稿与安装逻辑均强制写入 `Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`NRCA = 'NRCA'`；卡片副行拆分 `sa_switch_on` 单独提示隐藏状态。
+
+## 2. 广电在 `v1.3.1` 有开关，回退后突然消失
+- **现象**：`v1.3.1` 与 `v1.3.3` 广电代码一致，但从废弃的 `v1.3.9` 回退后广电独立 5G 开关消失。
+- **根因**：此前广电软链锁在 `device+carrier+46015+V64+73.0.plist`（该文件内 `Show5GStandaloneSwitch = True`）；`v1.3.9` 提供解锁目录锁开关并清除了 `uchg`、恢复 `0755`，导致 `CommCenter` 在重载后把卡 2 软链切到了 `device+carrier+46015+V64+74.0.2.plist`（原生 `False`）及 `/System/Library/Carrier Bundles/iPhone/46015`。
+- **修复**：`v1.4.0` 对广电所有匹配 Overlay（`73.0` 与 `74.0.2`）同时开启 `Show5GStandaloneSwitch = YES` 并保持 `0555 + uchg` 防回写锁，不再依赖软链停留在 `73.0.plist`。
+
+## 3. 广电 `cbn_official_base.plist` 缺失 42 个 `IMSConfig` 子键
+- **现象**：对比官方 `CBN_cn.ipcc`（深度合并 `carrier.plist` + `overrides_V53_V54_V57.plist`），旧 `cbn_official_base.plist` 缺少 `ConferenceCalling`、`Media`、`SMS`、`Signaling`、`Voice`、`XCAP` 等 42 个子键。
+- **修复**：以官方 `CBN_cn.ipcc` 深度合并结果重建 `Resources/cbn_official_base.plist`（52 键），并同步开启 `Show5GStandaloneSwitch = True`。`scripts/verify_repo.py` 已固化子键检查。
+
+## 4. 中国移动非 `46000` 号段「能上网但打不了电话」
+- **现象**：`v1.3.3` 修复了联通 `46009` 无法通话（移除 `mnc001` 硬编码），但仍有移动用户反映打不了电话。
+- **根因**：官方 `CMCC_cn.ipcc` 原生**不含** `IMSConfig.SIM`，而旧 `cmcc_official_742_clean.plist` 和自动模式代码仍残留硬编码 `CarrierDomain = ims.mnc000.mcc460.3gppnetwork.org`，且引擎只对 `unicom` 执行了 `removeObjectForKey:@"SIM"`。`46002 / 46004 / 46007 / 46008` 号段因此无法正确注册 IMS 语音域。
+- **修复**：移除 `cmcc_official_742_clean.plist` 中的硬编码 `IMSConfig.SIM`，引擎自动模式对 `cmcc` 与 `unicom` 统一剔除 `SIM`；PLMN 手动菜单补齐 `46004`；`scripts/verify_repo.py` 强制校验。
+
+## 5. 双卡同运营商（双移动等）副卡漏写卡 LTE
+- **现象**：两张移动卡「关于本机」都显示 `74.0.2`，但一张 5G SA，另一张只卡 4G/LTE。
+- **根因**：`installOtherCarrierForSlot:` 原先用 `otherRefs` 过滤掉另一张卡软链正在引用的 Overlay；双卡同属移动时两张卡共享 `device+carrier+46000+V64+74.0.2.plist`，导致共享文件被跳过写入。
+- **修复**：先算 `mccList` 再构建 `otherRefs`，另一张卡引用文件若匹配本运营商 `mccList` 则放行同步写入（异网双卡继续隔离保护）。同时提醒用户测试时互换「蜂窝数据」主副卡，排除正常 iOS DSDS 调度差异。
+
+## 6. `/var/mobile` 与 `/private/var/mobile` 前缀不一致误判
+- **现象**：真实手机日志曾出现 `提示：本卡软链目标位于 Overlay 目录外…：/var/mobile/Library/Carrier Bundles/Overlay/...`。
+- **根因**：iOS Foundation 的 `stringByStandardizingPath` 会去掉 `/private` 前缀，导致与 `kOverlayDir`（`/private/var/mobile/...`）的 `hasPrefix:` 比较失败。
+- **修复**：全局单一函数 `SA_NormalizePrivateVar`（标准化后补回 `/private`），统一接入 `SA_ResolvedLinkAbsPath`、`SA_GrantUpTree`、`SA_IsAllowedBackupDir` 与备份导入路径校验。
+
+## 7. Linux 云端构建（`clang-17 + ld64.lld + iPhoneOS16.5.sdk`）坑点
+- `stub_include/xpc/xpc.h` 初始缺少 `xpc_type_t`，导致 `Foundation/NSXPCConnection.h` 报 3 个 `expected a type` 错误；且并发提交曾叠加两条不同 `typedef`（`const struct _xpc_type_s *` 与 `const void *`）触发重定义。最终保留单一 `typedef const void *xpc_type_t;`。
+- Ubuntu `lld-17` 为 multi-call binary，必须通过 `ld64.lld` 文件名（`argv[0]`）启动 Mach-O 模式。
+- 避免引入 `UniformTypeIdentifiers` 或 `@available` / `__builtin_available`（以免缺 `libclang_rt.ios.a` 或额外框架）。
+
+## 8. 备份管理 UI 与导入安全细节
+- 后台 `dispatch_async` block 内严禁直接解引用 `ws->_eng`（`ws` 为 `nil` 时必崩），必须先绑定强引用局部变量再判空。
+- 备份/恢复/导出等耗时操作期间须禁用 `navigationController.interactivePopGestureRecognizer`，避免侧滑中断。
+- `importBackupFromURL:` 除 `links`/`overlays`/`extra_files` 外，还必须校验 `dirs` 路径严格位于 `kCBRoot` 范围内。
+
+## 9. 废弃版本（`v1.3.6～v1.3.9`）变 LTE 用户标准自救 SOP
+1. 同包名覆盖安装 `v1.4.0 (build 14)`（保留原有备份）。
+2. 先在「安全备份与恢复 → 新建」备份当前状态兜底。
+3. 点卡片右上角「更改 → PLMN 归属域」确认回到 **「自动」**（`NSUserDefaults` 会随覆盖安装保留）。
+4. 对异常卡点「开启 5G/5GA」，完成后**手动关机再开机**（全黑 10 秒，不要只开关飞行模式）。
+5. 若旧版曾写坏广电 `IMSConfig`/`apns` 或软链掉成 `Default.bundle`：在「安全备份与恢复」中恢复最早的 `[基线]`（`original_baseline`）或旧版手动备份，重启后再开启；若仍无架子，用卡贴菜单重搭到正常 4G 后再刷 `v1.4.0`。

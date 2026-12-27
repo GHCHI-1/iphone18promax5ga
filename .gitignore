@@ -17,3 +17,8 @@ _CodeSignature/
 Operator5GA_*_signed.ipa
 operator5ga_*_signed.ipa
 .DS_Store
+__pycache__/
+*.pyc
+*.orig
+*.cbnbackup.json
+usb_rescue_*/

@@ -23,6 +23,7 @@ on:
       - "Vendor/**"
       - "Resources/**"
       - "scripts/build_ipa_linux.sh"
+      - "scripts/verify_repo.py"
       - "stub_include/**"
       - ".github/workflows/build-ipa.yml"
 
@@ -79,20 +80,8 @@ jobs:
           test -d "$TOOLCHAIN/sdks/iPhoneOS16.5.sdk"
           ls -la "$TOOLCHAIN/darwin_bin"
 
-      - name: Lint plist files
-        run: |
-          python3 - <<'PY'
-          import os, plistlib, sys
-          paths = ["CBN5GTool/Info.plist"] + sorted(
-              os.path.join("Resources", f)
-              for f in os.listdir("Resources")
-              if f.endswith(".plist")
-          )
-          for p in paths:
-              with open(p, "rb") as fp:
-                  plistlib.load(fp)
-          print(f"Validated {len(paths)} plist files.")
-          PY
+      - name: Run repository invariant checks
+        run: python3 scripts/verify_repo.py
 
       - name: Build and verify unsigned IPA
         id: build
