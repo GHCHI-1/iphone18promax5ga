@@ -137,10 +137,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     scroll.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:scroll];
 
-    UILabel *tip = MKLabel(@"如果这个小工具帮到了你，欢迎请作者喝杯奶茶 ☕\n（自愿赞赏，不影响任何功能使用）", 14, UIFontWeightRegular, CBNSub());
+    UILabel *tip = MKLabel(@"自愿赞赏，请作者喝杯奶茶 ☕（不影响任何功能）", 14, UIFontWeightRegular, CBNSub());
     tip.textAlignment = NSTextAlignmentCenter;
 
-    _paySeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信支付"]];
+    _paySeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信"]];
     _paySeg.selectedSegmentIndex = 0;
     [_paySeg addTarget:self action:@selector(onPayChannelChanged) forControlEvents:UIControlEventValueChanged];
     _paySeg.translatesAutoresizingMaskIntoConstraints = NO;
@@ -153,7 +153,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     _qrView.backgroundColor = [UIColor whiteColor];
     _qrView.translatesAutoresizingMaskIntoConstraints = NO;
 
-    _saveBtn = MKBtn(img ? @"保存当前收款码到相册" : @"未找到收款码图片", CBNBlue(), [UIColor whiteColor], 12);
+    _saveBtn = MKBtn(img ? @"保存收款码到相册" : @"未找到收款码图片", CBNBlue(), [UIColor whiteColor], 12);
     [_saveBtn.heightAnchor constraintEqualToConstant:48].active = YES;
     [_saveBtn addTarget:self action:@selector(onSave:) forControlEvents:UIControlEventTouchUpInside];
 
@@ -177,7 +177,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 - (void)onPayChannelChanged {
     UIImage *img = [self currentQRImage];
     _qrView.image = img;
-    [_saveBtn setTitle:(img ? @"保存当前收款码到相册" : @"未找到收款码图片") forState:UIControlStateNormal];
+    [_saveBtn setTitle:(img ? @"保存收款码到相册" : @"未找到收款码图片") forState:UIControlStateNormal];
 }
 - (void)onSave:(UIButton *)sender {
     UIImage *img = [self currentQRImage];
@@ -229,7 +229,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [_seg addTarget:self action:@selector(onSegChanged) forControlEvents:UIControlEventValueChanged];
     _seg.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UILabel *usbTip = MKLabel(@"🔌 数据线调试：手机插电脑并保持本 App 在前台，电脑即可直接读取本 App 目录下的 engine_log.txt（也可读取我下发指令后的 result.json）。", 12, UIFontWeightRegular, CBNSub());
+    UILabel *usbTip = MKLabel(@"🔌 数据线调试：连接电脑并保持前台，可直接读取 engine_log.txt 及电脑下发指令生成的 result.json。", 12, UIFontWeightRegular, CBNSub());
     _metaLabel = MKLabel(@"", 12, UIFontWeightMedium, CBNSub());
     _metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -393,7 +393,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     self.tableView.rowHeight = UITableViewAutomaticDimension;
     self.tableView.estimatedRowHeight = 68;
 
-    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithTitle:@"新建备份" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
+    UIBarButtonItem *addBtn = [[UIBarButtonItem alloc] initWithTitle:@"新建" style:UIBarButtonItemStyleDone target:self action:@selector(onCreateBackupTapped)];
     self.navigationItem.rightBarButtonItem = addBtn;
 
     _spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
@@ -424,6 +424,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     _busy = busy;
     self.navigationItem.rightBarButtonItem.enabled = !busy;
     self.navigationItem.hidesBackButton = busy;
+    self.navigationController.interactivePopGestureRecognizer.enabled = !busy;
     self.tableView.userInteractionEnabled = !busy;
     if (busy) {
         self.title = title ?: @"处理中…";
@@ -562,7 +563,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 2) return @"每次恢复前会自动保存一个 pre_restore_* 安全点，可随时反悔；original_baseline 受保护不可删除。兼容旧版 SafeBackups（safe_manual_v1）。";
+    if (section == 2) return @"每次恢复前自动保存 pre_restore_* 安全点；original_baseline 受保护不可删除，兼容旧版手动备份。";
     return nil;
 }
 
@@ -590,10 +591,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         cell.detailTextLabel.numberOfLines = 0;
         if (indexPath.row == 0) {
             cell.textLabel.text = @"立即创建安全备份";
-            cell.detailTextLabel.text = @"保存双卡全部软链、Overlay 全量配置与四家 PRI 素材（带 SHA-256 校验）";
+            cell.detailTextLabel.text = @"保存双卡软链、全部 Overlay 与四家 PRI（SHA-256 校验）";
         } else {
-            cell.textLabel.text = @"导入外部备份文件";
-            cell.detailTextLabel.text = @"从「文件」App 导入本工具导出的 .cbnbackup.json 备份包";
+            cell.textLabel.text = @"导入外部备份";
+            cell.detailTextLabel.text = @"导入 .cbnbackup.json 备份包";
         }
         return cell;
     }
@@ -654,13 +655,13 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
 
-    [sheet addAction:[UIAlertAction actionWithTitle:@"完整性校验（SHA-256）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"完整性校验" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws runVerifyBackupAtPath:path title:title];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"从该备份完整恢复" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"从该备份恢复" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws confirmRestoreBackupAtPath:path title:title];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"导出备份文件（.cbnbackup.json）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"导出备份文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws runExportBackupAtPath:path anchorView:cell];
     }]];
     if ([bk[@"canDelete"] boolValue]) {
@@ -821,7 +822,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    CBNTraceLog(@"ViewController v1.3.3 (build 14) UI viewDidLoad enter");
+    CBNTraceLog(@"ViewController v1.4.0 (build 14) UI viewDidLoad enter");
     self.title = @"5GA 助手";
     self.view.backgroundColor = CBNBg();
     self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
@@ -949,7 +950,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     bkTitle.userInteractionEnabled = NO;
     UILabel *bkArrow = MKLabel(@"›", 26, UIFontWeightRegular, CBNSub());
     bkArrow.userInteractionEnabled = NO;
-    _backupSubLabel = MKLabel(@"创建手动快照 / SHA-256 校验 / 导入导出 / 整机回滚", 12, UIFontWeightRegular, CBNSub());
+    _backupSubLabel = MKLabel(@"手动备份 / 校验 / 导入导出 / 整机恢复", 12, UIFontWeightRegular, CBNSub());
     _backupSubLabel.userInteractionEnabled = NO;
 
     [backupCard addSubview:bkTitle];
@@ -981,32 +982,27 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     guideCard.layer.borderColor = [UIColor colorWithWhite:0.89 alpha:1].CGColor;
     guideCard.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIButton *guideBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-    guideBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [guideBtn setTitle:@"问题指南" forState:UIControlStateNormal];
-    [guideBtn setTitleColor:CBNInk() forState:UIControlStateNormal];
-    guideBtn.titleLabel.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    guideBtn.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
-    guideBtn.userInteractionEnabled = NO; // 仅作外观显示，点击事件交给整张 guideCard 处理（整卡任意位置可点）
+    UILabel *guideTitle = MKLabel(@"问题指南", 17, UIFontWeightSemibold, CBNInk());
+    guideTitle.userInteractionEnabled = NO;
 
     UILabel *gArrow = MKLabel(@"›", 26, UIFontWeightRegular, CBNSub());
     gArrow.userInteractionEnabled = NO;
-    UILabel *gSub = MKLabel(@"掉回 4G / 没有 5GA / 无服务 / 数据线拉日志说明", 12, UIFontWeightRegular, CBNSub());
+    UILabel *gSub = MKLabel(@"掉 4G / 无 5GA / 无服务 / 通话排查 / 日志", 12, UIFontWeightRegular, CBNSub());
     gSub.userInteractionEnabled = NO;
 
-    [guideCard addSubview:guideBtn];
+    [guideCard addSubview:guideTitle];
     [guideCard addSubview:gArrow];
     [guideCard addSubview:gSub];
     [NSLayoutConstraint activateConstraints:@[
-        [guideBtn.topAnchor constraintEqualToAnchor:guideCard.topAnchor constant:12],
-        [guideBtn.leadingAnchor constraintEqualToAnchor:guideCard.leadingAnchor constant:18],
-        [guideBtn.trailingAnchor constraintLessThanOrEqualToAnchor:gArrow.leadingAnchor constant:-8],
+        [guideTitle.topAnchor constraintEqualToAnchor:guideCard.topAnchor constant:14],
+        [guideTitle.leadingAnchor constraintEqualToAnchor:guideCard.leadingAnchor constant:18],
+        [guideTitle.trailingAnchor constraintLessThanOrEqualToAnchor:gArrow.leadingAnchor constant:-8],
         [gArrow.centerYAnchor constraintEqualToAnchor:guideCard.centerYAnchor],
         [gArrow.trailingAnchor constraintEqualToAnchor:guideCard.trailingAnchor constant:-18],
-        [gSub.topAnchor constraintEqualToAnchor:guideBtn.bottomAnchor constant:2],
-        [gSub.leadingAnchor constraintEqualToAnchor:guideBtn.leadingAnchor],
+        [gSub.topAnchor constraintEqualToAnchor:guideTitle.bottomAnchor constant:4],
+        [gSub.leadingAnchor constraintEqualToAnchor:guideTitle.leadingAnchor],
         [gSub.trailingAnchor constraintLessThanOrEqualToAnchor:gArrow.leadingAnchor],
-        [gSub.bottomAnchor constraintEqualToAnchor:guideCard.bottomAnchor constant:-12],
+        [gSub.bottomAnchor constraintEqualToAnchor:guideCard.bottomAnchor constant:-14],
         [guideCard.heightAnchor constraintGreaterThanOrEqualToConstant:72]
     ]];
     guideCard.userInteractionEnabled = YES;
@@ -1024,10 +1020,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     donateCard.translatesAutoresizingMaskIntoConstraints = NO;
 
     UILabel *dTitle = MKLabel(@"赞赏支持 ☕", 16, UIFontWeightSemibold, CBNInk());
-    UILabel *dTip = MKLabel(@"如果小工具帮到了你，欢迎请作者喝杯奶茶（自愿赞赏）", 12, UIFontWeightRegular, CBNSub());
+    UILabel *dTip = MKLabel(@"自愿赞赏，请作者喝杯奶茶（不影响任何功能）", 12, UIFontWeightRegular, CBNSub());
     dTip.numberOfLines = 0;
 
-    _donateSeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信支付"]];
+    _donateSeg = [[UISegmentedControl alloc] initWithItems:@[@"支付宝", @"微信"]];
     _donateSeg.selectedSegmentIndex = 0;
     [_donateSeg addTarget:self action:@selector(onDonateChannelChanged) forControlEvents:UIControlEventValueChanged];
     _donateSeg.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1054,23 +1050,13 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         [iv.heightAnchor constraintEqualToConstant:315]
     ]];
 
-    UIButton *saveQrBtn = MKBtn(@"保存当前收款码到相册（或长按图片）", [UIColor colorWithRed:0.93 green:0.96 blue:1.0 alpha:1], CBNBlue(), 10);
-    saveQrBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    UIButton *saveQrBtn = MKBtn(@"保存收款码到相册", [UIColor colorWithRed:0.93 green:0.96 blue:1.0 alpha:1], CBNBlue(), 10);
+    saveQrBtn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     saveQrBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [saveQrBtn.heightAnchor constraintEqualToConstant:36].active = YES;
+    [saveQrBtn.heightAnchor constraintEqualToConstant:40].active = YES;
     [saveQrBtn addTarget:self action:@selector(onSaveDonateDirect) forControlEvents:UIControlEventTouchUpInside];
 
-    UIView *btnWrap = [[UIView alloc] init];
-    btnWrap.translatesAutoresizingMaskIntoConstraints = NO;
-    [btnWrap addSubview:saveQrBtn];
-    [NSLayoutConstraint activateConstraints:@[
-        [saveQrBtn.topAnchor constraintEqualToAnchor:btnWrap.topAnchor],
-        [saveQrBtn.bottomAnchor constraintEqualToAnchor:btnWrap.bottomAnchor],
-        [saveQrBtn.centerXAnchor constraintEqualToAnchor:btnWrap.centerXAnchor],
-        [saveQrBtn.widthAnchor constraintEqualToConstant:250]
-    ]];
-
-    UIStackView *dStack = [[UIStackView alloc] initWithArrangedSubviews:@[dTitle, dTip, _donateSeg, ivWrap, btnWrap]];
+    UIStackView *dStack = [[UIStackView alloc] initWithArrangedSubviews:@[dTitle, dTip, _donateSeg, ivWrap, saveQrBtn]];
     dStack.axis = UILayoutConstraintAxisVertical;
     dStack.spacing = 10;
     dStack.alignment = UIStackViewAlignmentFill;
@@ -1084,7 +1070,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     ]];
     [_rootStack addArrangedSubview:donateCard];
 
-    UIButton *bLogs = MKBtn(@"运行日志 / 调试", [UIColor whiteColor], CBNSub(), 14);
+    UIButton *bLogs = MKBtn(@"运行日志 / 体检", [UIColor whiteColor], CBNSub(), 14);
     bLogs.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightMedium];
     bLogs.layer.borderWidth = 0.5;
     bLogs.layer.borderColor = [UIColor colorWithWhite:0.88 alpha:1].CGColor;
@@ -1092,7 +1078,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [bLogs addTarget:self action:@selector(onOpenLogs) forControlEvents:UIControlEventTouchUpInside];
     [_rootStack addArrangedSubview:bLogs];
 
-    UILabel *ver = MKLabel(@"v1.3.3 (build 14) · 四家独立5G开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
+    UILabel *ver = MKLabel(@"v1.4.0 (build 14) · 四家独立5G开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
 }
@@ -1124,6 +1110,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [chg setTitle:@"更改" forState:UIControlStateNormal];
     chg.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     [chg setTitleColor:CBNSub() forState:UIControlStateNormal];
+    chg.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 4);
     chg.tag = [slot isEqualToString:@"1"] ? 101 : 102;
     [chg addTarget:self action:@selector(onChangeCarrier:) forControlEvents:UIControlEventTouchUpInside];
     chg.translatesAutoresizingMaskIntoConstraints = NO;
@@ -1263,7 +1250,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         b.statusLabel.text = @"● 已开启 5G/5GA";
         b.statusLabel.textColor = CBNGreen();
     } else if (!ovRead) {
-        b.statusLabel.text = @"… 状态读取中（点此处立即刷新）";
+        b.statusLabel.text = @"… 读取中（点此刷新）";
         b.statusLabel.textColor = [UIColor colorWithRed:0.85 green:0.50 blue:0.06 alpha:1.0];
     } else {
         b.statusLabel.text = @"○ 未开启";
@@ -1280,7 +1267,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     }
     if (ready && st[@"sa_switch_on"] != nil) {
         if (sub.length) [sub appendString:@" · "];
-        [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G开关已开" : @"⚠️ 独立5G开关隐藏(重刷开启)")];
+        [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G已开" : @"⚠️ 独立5G隐藏，点开启")];
     }
     if (!simMc.length && !ready) {
         if (sub.length) [sub appendString:@" · "];
@@ -1328,7 +1315,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         }]];
     }
     NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
-    NSString *plmnBtnTitle = [NSString stringWithFormat:@"PLMN 归属域：%@（电话打不通时切换）", [curPlmn isEqualToString:@"auto"] ? @"自动" : curPlmn];
+    NSString *plmnBtnTitle = [NSString stringWithFormat:@"PLMN 归属域：%@", [curPlmn isEqualToString:@"auto"] ? @"自动" : curPlmn];
     [a addAction:[UIAlertAction actionWithTitle:plmnBtnTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         ViewController *s = ws;
         if (!s) return;
@@ -1343,7 +1330,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 - (void)onChoosePLMNForSlot:(NSString *)slot anchorView:(UIView *)anchor {
     NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"选择 PLMN 归属域（影响打电话 IMS 注册）"
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"PLMN 归属域"
                                                               message:@"默认“自动”由系统按 SIM 卡真实 IMSI 匹配。若开启后能上网但打不了电话，可切换 PLMN 写入后重启测试。"
                                                        preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
@@ -1447,7 +1434,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         message:@"将写入该运营商官方 5G/5GA 参数并自动备份原配置（不改动另一张卡的配置）。\n\n完成后需要【手动关机再开机】生效。"
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:@"开始开启" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [a addAction:[UIAlertAction actionWithTitle:@"立即开启" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         if (ws) [ws runInstallSlot:slot type:cType];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];

@@ -2758,7 +2758,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
         @"manual_ts": @(now.timeIntervalSince1970),
         @"manual_created_at": SA_FormatBackupStamp(now, NO),
         @"manual_note": trimmedNote,
-        @"manual_app_version": @"1.3.3 (14)"
+        @"manual_app_version": @"1.4.0 (14)"
     };
 
     if (![self recordSnapshotForDirs:dirs links:links overlays:overlays extraFiles:extraFiles metadata:meta backupDir:destDir]) {
@@ -2952,7 +2952,16 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
         return nil;
     }
 
-    NSString *allowedPrefix = [SA_NormalizePrivateVar(kCBRoot) stringByAppendingString:@"/"];
+    NSString *normRoot = SA_NormalizePrivateVar(kCBRoot);
+    NSString *allowedPrefix = [normRoot stringByAppendingString:@"/"];
+    NSDictionary *origDirs = [origManifest[@"dirs"] isKindOfClass:[NSDictionary class]] ? origManifest[@"dirs"] : @{};
+    for (NSString *dirPath in origDirs) {
+        NSString *normDir = SA_NormalizePrivateVar(dirPath);
+        if (!normDir.length || (![normDir isEqualToString:normRoot] && ![normDir hasPrefix:allowedPrefix])) {
+            if (error) *error = SA_MakeError([NSString stringWithFormat:@"备份清单包含越界目录路径，已拒绝导入：%@", dirPath ?: @""]);
+            return nil;
+        }
+    }
     for (NSString *section in @[@"links", @"overlays", @"extra_files"]) {
         NSDictionary *dict = [origManifest[section] isKindOfClass:[NSDictionary class]] ? origManifest[section] : @{};
         for (NSString *targetPath in dict) {
@@ -3110,7 +3119,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     @try {
         NSDictionary *info = [self carrierInfoForSlot:s forcedType:cType];
         NSArray *spec = [self bundledAssetsSpecForCarrierType:cType];
-        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 专属方案（v1.3.3 build 14 · 全家独立5G开关开启版）══", info[@"title"], s];
+        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 专属方案（v1.4.0 build 14 · 四家独立5G开关开启版）══", info[@"title"], s];
 
         if (![@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] || spec.count == 0) {
             if (error) *error = SA_MakeError([NSString stringWithFormat:@"未找到 %@ 的内置官方参数素材，已安全中止（未做任何改动）。", info[@"title"] ?: @"该运营商"]);
@@ -3555,7 +3564,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     uname(&un);
     NSDateFormatter *df = [[NSDateFormatter alloc] init];
     df.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-    [r appendFormat:@"══ 运营商5GA助手 1.3.3 (build 14) 明文深度体检报告 ══\n"];
+    [r appendFormat:@"══ 运营商5GA助手 1.4.0 (build 14) 明文深度体检报告 ══\n"];
     [r appendFormat:@"时间：%@\n设备硬件代号：%s\n系统目录提权：%@\n\n",
         [df stringFromDate:[NSDate date]], un.machine, granted ? @"已申请基础授权（成功）" : @"未提权/基础授权未通过"];
 
