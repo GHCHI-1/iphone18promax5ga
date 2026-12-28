@@ -25,6 +25,9 @@ on:
       - "scripts/build_ipa_linux.sh"
       - "scripts/verify_repo.py"
       - "stub_include/**"
+      - "LICENSE"
+      - "NOTICE.txt"
+      - "STATEMENT.md"
       - ".github/workflows/build-ipa.yml"
 
 permissions:

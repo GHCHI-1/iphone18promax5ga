@@ -1,3 +1,20 @@
+/*
+ * iphone18promax5ga (Operator 5GA Helper / 运营商5GA助手)
+ * Copyright (C) 2026 biglod <biglod@163.com>
+ * Official Repository: https://github.com/biglod/iphone18promax5ga
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This file is part of Operator 5GA Helper, distributed under the GNU General
+ * Public License v3.0 or later (see LICENSE and NOTICE.txt in the repository).
+ * Third-party components in Vendor/WQAccess remain under their respective authors'
+ * copyrights (see NOTICE.txt).
+ *
+ * Redistribution or modification (including commercial/bundled distribution)
+ * must preserve all copyright/license notices and provide Corresponding Source
+ * per GPL-3.0 Sections 4-6. Misrepresenting origin or removing legal notices
+ * terminates the license per Section 8 and may violate applicable law.
+ */
+
 #import "CBNTrace.h"
 #import "StandaloneEngine.h"
 #import "WQAccess.h"
@@ -3136,6 +3153,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         NSDictionary *info = [self carrierInfoForSlot:s forcedType:cType];
         NSArray *spec = [self bundledAssetsSpecForCarrierType:cType];
         [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 专属方案（v1.4.1 build 15 · 独立5G+VoNR开关+74.0全覆盖版）══", info[@"title"], s];
+        [self log:@"开源免费 (GPL-3.0-or-later) · 作者 biglod <biglod@163.com> · https://github.com/biglod/iphone18promax5ga"];
 
         if (![@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] || spec.count == 0) {
             if (error) *error = SA_MakeError([NSString stringWithFormat:@"未找到 %@ 的内置官方参数素材，已安全中止（未做任何改动）。", info[@"title"] ?: @"该运营商"]);
@@ -3598,6 +3616,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSDateFormatter *df = [[NSDateFormatter alloc] init];
     df.dateFormat = @"yyyy-MM-dd HH:mm:ss";
     [r appendFormat:@"══ 运营商5GA助手 1.4.1 (build 15) 明文深度体检报告 ══\n"];
+    [r appendFormat:@"开源免费 (GPL-3.0-or-later) · 作者 biglod <biglod@163.com> · https://github.com/biglod/iphone18promax5ga\n"];
     [r appendFormat:@"时间：%@\n设备硬件代号：%s\n系统目录提权：%@\n\n",
         [df stringFromDate:[NSDate date]], un.machine, granted ? @"已申请基础授权（成功）" : @"未提权/基础授权未通过"];
 

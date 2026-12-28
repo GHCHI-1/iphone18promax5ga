@@ -2,6 +2,8 @@
 
 美版 iPhone 18 Pro Max 运营商 5G / 5GA 参数配置工具。
 
+> **版权与转载声明**：本项目由 `biglod` 维护（邮箱：`biglod@163.com`），整体以 **GPL-3.0-or-later** 开源发布，从未授权任何第三方收费代刷、倒卖或冒充原创。引用、演示、分发或商业使用前请务必阅读完整声明：[STATEMENT.md](STATEMENT.md)。
+
 > **说明**：旧版 `v1.3.4～v1.3.9` 已全部弃用；当前最新源码为 **v1.4.1 (build 15)**（基于 `v1.4.0` 恢复 VoNR 开关并兼容 `74.0`）。
 
 - **已实测**：中国移动（46000，n41 频段跑出 5GA）、中国广电（46015）5GA 正常激活与驻留。
@@ -83,8 +85,14 @@ App 内置数据线 USB 日志通道（保持 App 在前台运行）：
 - 修改系统运营商配置存在导致短暂无服务、配置回滚等风险；工具虽提供自动备份与失败回滚，但**刷机风险自负**。
 - iOS 系统大版本升级、抹除设备后配置可能被还原或失效，请勿在配置异常时强行升级系统。
 
+## 转载、引用、分发与商业使用声明
+- 完整声明见 [STATEMENT.md](STATEMENT.md)（2026年12月28日发布）。
+- **软件分发与修改（GPL-3.0-or-later 硬性义务）**：复制、修改、打包、预装或收费分发本工具（含安装包），必须完整保留版权声明、`LICENSE`、`NOTICE.txt` 及界面署名，显著标注改动与日期，并按 GPL-3.0 第 6 条提供对应源代码；违约者按第 8 条自动终止授权。
+- **视频引用与评测规范**：请在简介、字幕、置顶评论或口播显著标注：`项目：iphone18promax5ga，作者：biglod，仓库：https://github.com/biglod/iphone18promax5ga`。严禁冒充原创、官方合作或使用“独家破解”“一键通杀”“永久免卡贴解锁”等误导性表述。
+- **整改期限与联系**：已发布的违规内容请在声明发布后 48 小时内补充出处或自行下架，逾期将固定证据投诉并保留发函追责权利。联系邮箱：`biglod@163.com` / [GitHub Issues](https://github.com/biglod/iphone18promax5ga/issues)。
+
 ## 开源协议与第三方致谢
-本项目包含并修改了 GPL-3.0-or-later 开源组件，整体以 **GPL-3.0-or-later** 协议发布（详见 `LICENSE` 与 `NOTICE.txt`）：
+本项目包含并修改了 GPL-3.0-or-later 开源组件，整体以 **GPL-3.0-or-later** 协议发布（详见 `LICENSE`、`NOTICE.txt` 与 `STATEMENT.md`）：
 
 - **hotd0g** — by Simon Münch ([@lostfnm](https://github.com/lostfnm)), GPL-3.0-or-later  
   来源：https://github.com/lostfnm/hotd0g

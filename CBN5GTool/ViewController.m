@@ -1,3 +1,20 @@
+/*
+ * iphone18promax5ga (Operator 5GA Helper / 运营商5GA助手)
+ * Copyright (C) 2026 biglod <biglod@163.com>
+ * Official Repository: https://github.com/biglod/iphone18promax5ga
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This file is part of Operator 5GA Helper, distributed under the GNU General
+ * Public License v3.0 or later (see LICENSE and NOTICE.txt in the repository).
+ * Third-party components in Vendor/WQAccess remain under their respective authors'
+ * copyrights (see NOTICE.txt).
+ *
+ * Redistribution or modification (including commercial/bundled distribution)
+ * must preserve all copyright/license notices and provide Corresponding Source
+ * per GPL-3.0 Sections 4-6. Misrepresenting origin or removing legal notices
+ * terminates the license per Section 8 and may violate applicable law.
+ */
+
 #import "ViewController.h"
 #import "StandaloneEngine.h"
 #import "CBNTrace.h"
@@ -1090,9 +1107,18 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [bLogs addTarget:self action:@selector(onOpenLogs) forControlEvents:UIControlEventTouchUpInside];
     [_rootStack addArrangedSubview:bLogs];
 
-    UILabel *ver = MKLabel(@"v1.4.1 (build 15) · 独立5G/VoNR开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
+    UILabel *ver = MKLabel(@"v1.4.1 (build 15) · 独立5G/VoNR开关 · 安全备份管理\n开源免费 (GPL-3.0) · 作者 biglod · github.com/biglod/iphone18promax5ga", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.55 alpha:1]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
+
+    UIButton *bLic = [UIButton buttonWithType:UIButtonTypeSystem];
+    [bLic setTitle:@"开源协议与版权声明" forState:UIControlStateNormal];
+    [bLic setTitleColor:CBNBlue() forState:UIControlStateNormal];
+    bLic.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    bLic.translatesAutoresizingMaskIntoConstraints = NO;
+    [bLic.heightAnchor constraintEqualToConstant:28].active = YES;
+    [bLic addTarget:self action:@selector(onOpenLicense) forControlEvents:UIControlEventTouchUpInside];
+    [_rootStack addArrangedSubview:bLic];
 }
 
 - (SimCardBox *)buildOneCardView:(NSString *)slot {
@@ -1701,6 +1727,26 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         "3. 告诉作者「已插上线」，作者可直接读取日志与快照文件。\n"
         "如果不方便插电脑，点右上角「日志 → 复制」，把日志复制发到微信也可以。";
     [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"问题指南" reportText:g] animated:YES];
+}
+
+- (void)onOpenLicense {
+    NSString *notice = @"# 开源协议与版权声明\n\n"
+        "本项目 iphone18promax5ga（运营商5GA助手）由 biglod 维护，唯一官方仓库：\n"
+        "https://github.com/biglod/iphone18promax5ga\n"
+        "联系邮箱：biglod@163.com\n\n"
+        "## 许可证与反冒充声明\n"
+        "• 本项目整体以 GNU GPL v3.0 或更高版本（GPL-3.0-or-later）开源发布，安装包内已随附 LICENSE、NOTICE.txt 与 STATEMENT.md。\n"
+        "• 作者从未授权任何个人或商家以“原创”“独家破解”“官方合作”名义宣传、收费代刷或倒卖本工具。\n"
+        "• 任何二次分发、修改、打包或商业分发（含随设备/服务附带交付安装包），须保留原版权声明、许可证文件与本界面声明，标注改动及日期，并按 GPL-3.0 第 6 条提供对应源代码；违约将按第 8 条自动终止授权。\n"
+        "• 视频引用、演示或评测请显著标注项目名、作者 biglod 及仓库地址。\n\n"
+        "## 第三方开源组件致谢\n"
+        "1. hotd0g — Simon Münch (@lostfnm), GPL-3.0-or-later\n"
+        "   https://github.com/lostfnm/hotd0g\n"
+        "2. worse_query / WQ Files (WQAccess) — Taj C (@forcequitOS), GPL-3.0-or-later\n"
+        "   https://github.com/forcequitOS/worse_query\n"
+        "3. 配置适配思路参考自 CarrierLab、LockIPCC 等社区开源项目。\n\n"
+        "声明日期：2026年12月28日";
+    [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"开源协议与版权声明" reportText:notice] animated:YES];
 }
 
 @end

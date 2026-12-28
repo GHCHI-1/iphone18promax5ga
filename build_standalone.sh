@@ -85,15 +85,18 @@ plistlib.dump(d, open(dst, "wb"), fmt=plistlib.FMT_XML)
 PY
 printf "APPL????" > "$APP/PkgInfo"
 
-python3 - "$SRC/Resources" "$APP" <<'PY'
+python3 - "$SRC/Resources" "$SRC" "$APP" <<'PY'
 import sys, os, shutil
-src, app = sys.argv[1], sys.argv[2]
+res_src, repo_src, app = sys.argv[1:4]
 copied = []
-for f in sorted(os.listdir(src)):
+for f in sorted(os.listdir(res_src)):
     if f.endswith((".plist", ".der.pri", ".jpg", ".png")):
-        shutil.copy2(os.path.join(src, f), os.path.join(app, f))
+        shutil.copy2(os.path.join(res_src, f), os.path.join(app, f))
         copied.append(f)
-print("Copied resources:", len(copied), copied)
+for f in ("LICENSE", "NOTICE.txt", "STATEMENT.md"):
+    shutil.copy2(os.path.join(repo_src, f), os.path.join(app, f))
+    copied.append(f)
+print("Copied resources and legal notices:", len(copied), copied)
 PY
 
 IPA_OUT="$BUILD/运营商5GA助手_1.4.1_unsigned.ipa"
@@ -127,7 +130,9 @@ for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist"
           "unicom_pri.der.pri", "telecom_pri.der.pri", "cbn_official_6162.der.pri", "cbn_official_base.plist",
           "cbn_73_fallback.plist", "donate_qr.jpg", "donate_wechat.jpg",
           "AppIcon60x60@2x.png", "AppIcon60x60@3x.png",
-          "cmcc_official_742_clean.plist", "unicom_official_742_clean.plist", "telecom_official_742_clean.plist"]:
+          "cmcc_official_742_clean.plist", "unicom_official_742_clean.plist", "telecom_official_742_clean.plist",
+          "LICENSE", "NOTICE.txt", "STATEMENT.md"]:
     assert os.path.isfile(os.path.join(app, f)), "Missing resource: " + f
+assert "biglod" in str(pl.get("NSHumanReadableCopyright", "")), "Missing author copyright in Info.plist"
 print("All required resources verified in .app bundle.")
 PY
