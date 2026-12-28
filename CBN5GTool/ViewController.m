@@ -48,7 +48,7 @@ static UIColor *SA_GlassBorderColor(UITraitCollection *tc) {
     UIVisualEffectView *_blurView;
 }
 - (instancetype)initWithRadius:(CGFloat)radius style:(UIBlurEffectStyle)style {
-    self = [super initWithFrame:CGRectZero];
+    self = [super init];
     if (self) {
         self.backgroundColor = [UIColor clearColor];
         SA_ApplySquircle(self, radius);
