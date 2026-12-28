@@ -121,7 +121,13 @@ def check_objc_and_sha_pins() -> None:
 
     norm_defs = re.findall(r"^static NSString \*SA_NormalizePrivateVar\(", eng, re.M)
     assert len(norm_defs) == 1, f"Expected 1 SA_NormalizePrivateVar definition, found {len(norm_defs)}"
+    assert len(re.findall(r"^static NSData \*SA_LoadAndVerifyBundledAsset\(", eng, re.M)) == 1, (
+        "Expected SA_LoadAndVerifyBundledAsset helper"
+    )
     assert '@[@"73.0", @"74.0", @"74.0.2"]' in eng, "Expected ensured overlay list to cover 73.0, 74.0, and 74.0.2"
+    assert "if (writeErrs.count > 0)" in eng, "restoreFromSnapshotDirUnlocked: must surface write errors"
+    assert "restoreOfficialCleanFallbackForCarrierType:" in eng, "Missing official fallback restore"
+    assert "onOfficialFallbackTapped:" in vc, "Missing official fallback UI entry"
 
     assert "ws->" not in vc, "Unsafe weak-self ivar dereference (ws->) found in ViewController.m"
     assert not re.search(r"@available\b|__builtin_available\b", eng + "\n" + vc), (

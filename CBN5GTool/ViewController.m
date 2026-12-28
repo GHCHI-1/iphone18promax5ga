@@ -597,7 +597,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 2;
+    if (section == 0) return 3;
     if (section == 1) return MAX((NSInteger)1, (NSInteger)_manualBackups.count);
     return MAX((NSInteger)1, (NSInteger)_autoBackups.count);
 }
@@ -621,9 +621,12 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         if (indexPath.row == 0) {
             cell.textLabel.text = @"立即创建安全备份";
             cell.detailTextLabel.text = @"保存双卡软链、全部 Overlay 与四家 PRI（SHA-256 校验）";
-        } else {
+        } else if (indexPath.row == 1) {
             cell.textLabel.text = @"导入外部备份";
             cell.detailTextLabel.text = @"导入 .cbnbackup.json 备份包";
+        } else {
+            cell.textLabel.text = @"恢复官方纯净底稿（兜底）";
+            cell.detailTextLabel.text = @"不依赖历史备份，还原官方 74.0.2 原生参数并解锁目录";
         }
         return cell;
     }
@@ -653,6 +656,9 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     NSString *szStr = [self formatBytes:[bk[@"totalBytes"] unsignedLongLongValue]];
     NSMutableString *detail = [NSMutableString stringWithFormat:@"%@ · %@\n软链 %@ · Overlay %@ · 素材 %@",
         bk[@"createdAt"] ?: @"", szStr, bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
+    NSString *appVer = [bk[@"appVersion"] isKindOfClass:[NSString class]] ? bk[@"appVersion"] : @"";
+    if (appVer.length) [detail appendFormat:@" · v%@", appVer];
+    if ([bk[@"isLegacyBaseline"] boolValue]) [detail appendString:@" · 旧版基线(可能已被旧版改动)"];
     if (![bk[@"hasDirMeta"] boolValue]) [detail appendString:@" · 旧版兼容"];
     if (![bk[@"canDelete"] boolValue]) [detail appendString:@" · 受保护"];
     cell.detailTextLabel.text = detail;
@@ -668,8 +674,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     if (_busy) return;
     if (indexPath.section == 0) {
+        UITableViewCell *anchor = [tableView cellForRowAtIndexPath:indexPath];
         if (indexPath.row == 0) [self onCreateBackupTapped];
-        else [self onImportBackupTapped];
+        else if (indexPath.row == 1) [self onImportBackupTapped];
+        else [self onOfficialFallbackTapped:anchor];
         return;
     }
     NSDictionary *bk = [self backupForIndexPath:indexPath];
@@ -789,6 +797,82 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     });
 }
 
+- (void)onOfficialFallbackTapped:(UIView *)anchor {
+    if (_busy) return;
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"恢复官方纯净底稿（兜底）"
+                                                                  message:@"当原基线备份已被旧版（1.3.4～1.3.9）或其他工具污染时使用。不依赖历史备份，直接写回官方 74.0.2 参数并解锁目录（保留卡贴原有其它软链）。"
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    for (NSString *sl in @[@"1", @"2"]) {
+        NSString *ct = [_eng normalizeCarrierType:nil forSlot:sl];
+        if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:ct]) continue;
+        NSString *cTitle = [_eng carrierTitleForType:ct];
+        NSString *itemTitle = [NSString stringWithFormat:@"卡 %@ · %@", sl, cTitle];
+        [sheet addAction:[UIAlertAction actionWithTitle:itemTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            [ws confirmOfficialFallbackForCarrierType:ct slot:sl title:itemTitle];
+        }]];
+    }
+    NSArray *manualItems = @[
+        @[@"中国移动（全部匹配 Overlay）", @"cmcc"],
+        @[@"中国联通（全部匹配 Overlay）", @"unicom"],
+        @[@"中国电信（全部匹配 Overlay）", @"telecom"],
+        @[@"中国广电（全部匹配 Overlay）", @"cbn"]
+    ];
+    for (NSArray *pair in manualItems) {
+        NSString *label = pair[0], *ct = pair[1];
+        [sheet addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            [ws confirmOfficialFallbackForCarrierType:ct slot:nil title:label];
+        }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = anchor ?: self.view;
+    sheet.popoverPresentationController.sourceRect = anchor ? anchor.bounds : self.view.bounds;
+    [self presentViewController:sheet animated:YES completion:nil];
+}
+
+- (void)confirmOfficialFallbackForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title {
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"用官方纯净底稿还原「%@」？", title]
+                                                              message:@"执行前会自动保存 pre_restore_* 安全点（可随时反悔）。还原后将去掉跨目录 PRI 重定向、恢复原生开关并解锁目录；若本卡指向了本工具自建目录则归位系统包（不动卡贴原有其它软链）。\n\n完成后需【手动关机再开机】生效。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确认还原" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+        [ws runOfficialFallbackForCarrierType:cType slot:slot title:title];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
+- (void)runOfficialFallbackForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title {
+    [self setBusyState:YES title:@"官方兜底恢复中…"];
+    __weak typeof(self) ws = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        BackupManagerViewController *sBg = ws;
+        if (!sBg) return;
+        StandaloneEngine *engRef = sBg->_eng;
+        BOOL okA = [sBg ensureAccessForBackupOp];
+        BOOL ok = NO;
+        NSError *err = nil;
+        if (!okA) {
+            err = [NSError errorWithDomain:@"SAGA" code:1001 userInfo:@{NSLocalizedDescriptionKey: @"暂时未获取系统目录写入权限，未做任何改动。"}];
+        } else {
+            @try { ok = [engRef restoreOfficialCleanFallbackForCarrierType:cType slot:slot error:&err]; }
+            @catch (NSException *ex) { err = [NSError errorWithDomain:@"SAGA" code:1099 userInfo:@{NSLocalizedDescriptionKey: ex.reason ?: @"兜底恢复异常"}]; }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            BackupManagerViewController *s = ws;
+            if (!s) return;
+            [s setBusyState:NO title:nil];
+            [s reloadBackups];
+            if (ok) {
+                [s showSimpleAlert:@"官方兜底恢复完成 ✅"
+                               msg:[NSString stringWithFormat:@"已将「%@」还原为官方 74.0.2 原生参数并解锁目录（已自动保存 pre_restore_* 安全点）。\n\n请【手动关机再开机】生效；如需重开 5G/5GA，重启后再点「开启 5G/5GA」。", title]];
+            } else {
+                [s showSimpleAlert:@"官方兜底恢复未完成" msg:(err.localizedDescription ?: @"未知错误")];
+            }
+        });
+    });
+}
+
 - (void)confirmDeleteBackupAtPath:(NSString *)path title:(NSString *)title {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"删除此备份？"
                                                               message:[NSString stringWithFormat:@"删除「%@」后不可撤销（不影响手机当前已生效的配置）。", title]
@@ -851,7 +935,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    CBNTraceLog(@"ViewController v1.4.1 (build 15) UI viewDidLoad enter");
+    CBNTraceLog(@"ViewController v1.4.2 (build 16) UI viewDidLoad enter");
     self.title = @"5GA 助手";
     self.view.backgroundColor = CBNBg();
     self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
@@ -1107,7 +1191,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [bLogs addTarget:self action:@selector(onOpenLogs) forControlEvents:UIControlEventTouchUpInside];
     [_rootStack addArrangedSubview:bLogs];
 
-    UILabel *ver = MKLabel(@"v1.4.1 (build 15) · 独立5G/VoNR开关 · 安全备份管理\n开源免费 (GPL-3.0) · 作者 biglod · github.com/biglod/iphone18promax5ga", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.55 alpha:1]);
+    UILabel *ver = MKLabel(@"v1.4.2 (build 16) · 独立5G/VoNR开关 · 官方纯净兜底恢复\n开源免费 (GPL-3.0) · 作者 biglod · github.com/biglod/iphone18promax5ga", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.55 alpha:1]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
 
@@ -1620,18 +1704,21 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 - (void)refreshBackupCardSummary {
     if (!_backupSubLabel) return;
-    NSArray<NSDictionary *> *all = [eng listAllBackups] ?: @[];
-    if (all.count == 0) {
-        _backupSubLabel.text = @"暂无备份，点此创建手动安全备份或导入备份文件";
+    NSDictionary *sum = [eng backupCardSummary];
+    NSUInteger totalCnt = [sum[@"total"] unsignedIntegerValue];
+    if (totalCnt == 0) {
+        _backupSubLabel.text = @"点此创建备份，或使用官方纯净底稿兜底还原";
         return;
     }
-    NSUInteger manualCnt = 0;
-    for (NSDictionary *bk in all) {
-        if ([bk[@"kind"] isEqualToString:@"manual"]) manualCnt++;
+    NSUInteger manualCnt = [sum[@"manual"] unsignedIntegerValue];
+    NSString *latestAt = [sum[@"latestAt"] isKindOfClass:[NSString class]] ? sum[@"latestAt"] : @"";
+    if (latestAt.length) {
+        _backupSubLabel.text = [NSString stringWithFormat:@"共 %lu 份备份（手动 %lu）· 最近 %@",
+            (unsigned long)totalCnt, (unsigned long)manualCnt, latestAt];
+    } else {
+        _backupSubLabel.text = [NSString stringWithFormat:@"共 %lu 份备份（手动 %lu）",
+            (unsigned long)totalCnt, (unsigned long)manualCnt];
     }
-    NSDictionary *latest = all.firstObject;
-    _backupSubLabel.text = [NSString stringWithFormat:@"共 %lu 份备份（手动 %lu）· 最近 %@",
-        (unsigned long)all.count, (unsigned long)manualCnt, latest[@"createdAt"] ?: @""];
 }
 
 - (void)onOpenBackups {
@@ -1711,7 +1798,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         "## 6. 四家运营商方案、独立 5G/VoNR 开关与安全备份说明\n"
         "• 移动 / 联通 / 电信 / 广电：四家均已显式打开「独立 5G（SA）」和「独立 5G 语音（VoNR）」开关（Show5GStandaloneSwitch = YES、Enable5GStandaloneByDefault = YES、ShowVoNRSwitch = YES、SupportsVoNR = YES）并保留 5GA（NRCA）标识；广电官方底稿已补齐完整 IMSConfig 参数。\n"
         "• 移动 / 联通 / 电信：使用各运营商官方 74.0.2 完整参数（保留官方 IMS 信令参数），写入官方配套 PRI，同步统一 73.0 / 74.0 / 74.0.2（兼容 iOS 27.3.1 的 74.0 文件命名），并保持原生运营商包软链指向。\n"
-        "• 新安全备份管理：主页点「安全备份与恢复」可一键创建含双卡软链、全部 Overlay 与四家 PRI 素材的手动快照（带 SHA-256 校验），支持列表查看、校验、导出/导入 .cbnbackup.json 与整机恢复；每次恢复前会自动保存 pre_restore_* 安全点，original_baseline 受保护不可删除，且兼容旧版 safe_manual_v1 备份。\n"
+        "• 新安全备份管理：主页点「安全备份与恢复」可一键创建含双卡软链、全部 Overlay 与四家 PRI 素材的手动快照（带 SHA-256 校验），支持列表查看、校验、导出/导入 .cbnbackup.json 与整机恢复；若旧版基线已被 1.3.4～1.3.9 等废弃版本污染，可直接点「恢复官方纯净底稿（兜底）」写回官方 74.0.2 参数（自动先存 pre_restore_* 安全点并保留卡贴其它软链）。\n"
         "• 卡片「恢复配置」则只还原当前这一张卡的软链与配置文件，不会把另一张卡的配置内容回滚掉（公共目录写入权限会恢复原生状态）。\n\n"
         "## 7. 双卡打电话时另一张卡无服务 / 30 秒变无服务 / 提示无法上网？\n"
         "• iPhone 是双卡双待单通（DSDS），并非双通：一张卡通话占住射频时，另一张卡没信号或约 20～30 秒后变「无服务」属正常硬件机制，挂断后几秒内会自动恢复。\n"

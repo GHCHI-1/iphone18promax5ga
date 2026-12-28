@@ -52,3 +52,8 @@
 - **「独立语音（VoNR）」开关消失**：官方 `74.0.2` 四家 IPCC 均设 `ShowVoNRSwitch = False`；`v1.4.1` 已在四家底稿与安装逻辑统一设为 `YES`（并保底 `SupportsVoNR = YES`），方便展示与在通话异常时手动回退 VoLTE。
 - **iOS `27.3.1` 移动双卡重启变 `74.0`**：旧必写列表只有 `@[@"73.0", @"74.0.2"]`，漏了 `74.0`；`v1.4.1` 改为 `@[@"73.0", @"74.0", @"74.0.2"]`，手动 PLMN 软链若原指 `74.0` 则保留 `74.0`，并把 `SA_ApplyDirMode` 的 `uchg` 真实错误码（`e1`）写入 `engine_log.txt`。
 - **电信+联通通话时另一卡无信号 / 30 秒无服务 / 提示无法上网**：iPhone 为 DSDS 单通硬件（非双通）；需在「设置 → 蜂窝网络 → 蜂窝数据」开启 **允许切换蜂窝数据**，挂断后自动恢复属正常。若挂断后仍长期无服务或电信作为数据卡仍断网，可先关闭刚放出的「独立 5G 语音」开关做 VoLTE 对照排查，切勿盲删电信官方 `mnc011` 或联通 `apns`。
+
+## 11. `v1.4.1` 反馈：污染基线、恢复静默吞错与 `unicom_pri.der.pri` 校验失败
+- **问题版本污染 `original_baseline`**：若用户首次运行的是废弃版本（`v1.3.4～v1.3.9`）或其他工具，`original_baseline` 会永久保存已损坏状态且旧快照无 `app_version`。`v1.4.2` 新增 `restoreOfficialCleanFallbackForCarrierType:slot:error:`（内置官方 `iPhone17 74.0.2` 纯净兜底还原，不依赖历史备份、自动先存 `pre_restore_*` 并保留卡贴其它软链），并标注无版本旧基线；同时首次 `original_baseline` 改为全量备份双卡与四家素材。
+- **`restoreFromSnapshotDirUnlocked:` 静默吞错**：此前未检查 `symlink(...)` 与 `SA_WriteInPlace(...)` 返回值，写失败也误报成功；`v1.4.2` 已统一收集 `writeErrs` 并返回 `NO`。
+- **`unicom_pri.der.pri` 哈希校验失败**：核验官方 `Unicom_cn.ipcc`、仓库与 `v1.3.3/v1.4.0/v1.4.1` 发布包均完全一致（`15,947` B，SHA `e6616fef...`，`testzip()` 无 CRC 错）。单机失败系下载/签名工具丢包损坏或第三方二改包所致；`v1.4.2` 拆分为 `SA_LoadAndVerifyBundledAsset` 明确区分「缺失/不可读」「0 字节」「长度/SHA 不符」（绝不放宽校验），并在 `deep_diag_latest.txt` 加入全量内置素材自检。

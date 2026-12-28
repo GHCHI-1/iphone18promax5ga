@@ -63,7 +63,7 @@ flowchart TD
   - 手动备份：`Documents/SafeBackups/manual_<yyyyMMdd_HHmmss>_<4hex>/`（`safe_manual_v1` 格式，完整记录 `dirs`/`links`/`overlays`/`extra_files` 与 SHA-256，兼容旧版 `dirs: {}` 手动备份）。
   - 自动快照：`Documents/CBN5GA_Standalone_v6/`（`original_baseline`、`install_*`、`pre_restore_*`）。
 - **核心 API**（`StandaloneEngine.h`）：
-  - `listAllBackups`、`createManualBackupWithNote:error:`、`verifyBackupAtPath:`、`restoreFromBackupPath:error:`、`deleteBackupAtPath:error:`、`exportBackupAtPath:error:`、`importBackupFromURL:error:`。
+  - `backupCardSummary`、`listAllBackups`、`createManualBackupWithNote:error:`、`verifyBackupAtPath:`、`restoreFromBackupPath:error:`、`restoreOfficialCleanFallbackForCarrierType:slot:error:`、`deleteBackupAtPath:error:`、`exportBackupAtPath:error:`、`importBackupFromURL:error:`。
 - **可移植导出格式（`cbn5ga_backup_bundle_v1`）**：
   - 单文件 `<name>.cbnbackup.json`，包含 `format`、`exported_at`、`name`、`manifest` 与 base64 编码的 `files_b64`。
   - 导入限制：`<= 32 MB`、严格校验 `dirs`/`links`/`overlays`/`extra_files` 位于 `/private/var/mobile/Library/Carrier Bundles` 内、单段文件名、落盘后 SHA-256 复验。

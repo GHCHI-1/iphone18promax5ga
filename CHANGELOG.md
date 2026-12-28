@@ -2,6 +2,20 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.4.2] (build 16) - 2026-12-28
+
+修复备份/恢复系统多个真实隐患，新增官方纯净底稿兜底还原，并细化内置素材校验诊断。
+
+### 新增
+- **官方纯净底稿兜底还原**：在「安全备份与恢复 → 快捷操作」新增「恢复官方纯净底稿（兜底）」。当 `original_baseline` 已被旧版（`v1.3.4～v1.3.9`）或其他工具污染时，可不依赖历史备份直接写回官方 `iPhone17 74.0.2` 原生参数（去除跨目录 PRI 重定向、保留电信 `mnc011`、归位被误指到自建目录的 Bundle 软链、保留卡贴原有其它软链、重置该卡 PLMN 偏好到「自动」并解锁目录为 `0755`），执行前自动保存 `pre_restore_*` 安全点。
+- **备份版本记录与轻量首页统计**：所有快照写入 `app_version`（旧版无版本的 `original_baseline` 在列表中明确标注 `旧版基线(可能已被旧版改动)`）；主页备份卡片改用 `backupCardSummary`，不再在主线程递归统计备份目录大小。
+- **体检报告内置素材自检**：`deep_diag_latest.txt` 新增 `App 内置官方素材完整性自检` 小节，一次性核对四家全部 27 项内置素材。
+
+### 修复
+- **恢复过程不再静默吞错**：`restoreFromSnapshotDirUnlocked:` 检查并收集每条 `symlink` 与 `SA_WriteInPlace` 的失败原因，若任一项恢复失败则返回 `NO` 并明确报错（不再误弹「恢复完成 ✅」）。
+- **首次 `original_baseline` 改为全量快照**：首次安装写入 `original_baseline` 时改为调用 `allKnownBackupDirs/Links/Overlays/ExtraFiles`，避免先装单卡后另一张卡原始文件缺失。
+- **内置素材校验报错细分**（排查 `unicom_pri.der.pri` 报错）：提取 `SA_LoadAndVerifyBundledAsset`，严格区分「缺失/不可读（附系统错误）」「0 字节空文件」「长度/SHA-256 不符（附实得字节与前缀）」，并提示核对官方 Release 包与签名工具（不放宽 SHA-256 校验）。
+
 ## [1.4.1] (build 15) - 2026-12-28
 
 针对 `v1.4.0` 发布后的用户反馈做的精准修复与诊断增强。
