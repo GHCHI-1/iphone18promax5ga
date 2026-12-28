@@ -30,7 +30,7 @@ static UIColor *CBNGreen(void)     { return [UIColor systemGreenColor]; }
 
 static void SA_ApplySquircle(UIView *v, CGFloat radius) {
     v.layer.cornerRadius = radius;
-    v.layer.cornerCurve = kCACornerCurveContinuous;
+    v.layer.cornerCurve = @"continuous";
 }
 
 static UILabel *MKLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
