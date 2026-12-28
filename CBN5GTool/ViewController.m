@@ -211,6 +211,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [super viewDidLoad];
     self.title = @"运行日志";
     self.view.backgroundColor = CBNBg();
+    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShareCurrentLog)];
     _sources = @[
         @{@"title": @"执行日志（engine_log.txt，电脑拉取主文件）", @"file": @"engine_log.txt"},
         @{@"title": @"深度体检（deep_diag_latest.txt）", @"file": @"deep_diag_latest.txt"},
@@ -341,6 +342,17 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"已复制" message:@"日志已复制到剪贴板，可直接粘贴发送。" preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
+}
+- (void)onShareCurrentLog {
+    NSDictionary *src = _sources[_seg.selectedSegmentIndex];
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *path = [docs stringByAppendingPathComponent:src[@"file"]];
+    NSArray *items = [NSFileManager.defaultManager fileExistsAtPath:path]
+        ? @[[NSURL fileURLWithPath:path]]
+        : @[_tv.text ?: @""];
+    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+    av.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
+    [self presentViewController:av animated:YES completion:nil];
 }
 - (void)onRunDeepDiag {
     if (_busyDiag) return;

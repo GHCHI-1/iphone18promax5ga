@@ -198,6 +198,8 @@ required = [
     "cbn_73_fallback.plist",
     "donate_qr.jpg",
     "donate_wechat.jpg",
+    "AppIcon60x60@2x.png",
+    "AppIcon60x60@3x.png",
     "cmcc_official_742_clean.plist",
     "unicom_official_742_clean.plist",
     "telecom_official_742_clean.plist",

@@ -4,6 +4,7 @@ import hashlib
 import os
 import plistlib
 import re
+import struct
 import sys
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -153,8 +154,19 @@ def check_images_and_versions() -> None:
         with open(os.path.join(RES_DIR, fn), "rb") as fp:
             assert fp.read(3) == b"\xff\xd8\xff", f"{fn} is not a valid JPEG"
 
+    for fn, exp_w, exp_h in (("AppIcon60x60@2x.png", 120, 120), ("AppIcon60x60@3x.png", 180, 180)):
+        with open(os.path.join(RES_DIR, fn), "rb") as fp:
+            hdr = fp.read(29)
+        assert hdr[:8] == b"\x89PNG\r\n\x1a\n" and hdr[12:16] == b"IHDR", f"{fn} is not a valid PNG"
+        w, h, bit_depth, color_type = struct.unpack(">IIBB", hdr[16:26])
+        assert (w, h) == (exp_w, exp_h), f"{fn}: size={w}x{h}, expected {exp_w}x{exp_h}"
+        assert color_type == 2 and bit_depth == 8, f"{fn}: expected 8-bit RGB (no alpha), got depth={bit_depth} type={color_type}"
+
     with open(os.path.join(CBN_DIR, "Info.plist"), "rb") as fp:
         info = plistlib.load(fp)
+    assert info.get("CFBundleLocalizations") == ["zh_CN"], "Info.plist missing CFBundleLocalizations=['zh_CN']"
+    icon_files = ((info.get("CFBundleIcons") or {}).get("CFBundlePrimaryIcon") or {}).get("CFBundleIconFiles")
+    assert icon_files == ["AppIcon60x60"], f"Info.plist CFBundleIconFiles mismatch: {icon_files}"
     ver = str(info["CFBundleShortVersionString"])
     bld = str(info["CFBundleVersion"])
 

@@ -12,6 +12,11 @@
 - **补全 `0555 + uchg` 防回写锁真实日志**：`SA_ApplyDirMode` 保存真实的 `chflags` `errno`（`e1`），不再被随后的 `SA_Lstat` 覆盖；移动/联通/电信与广电安装完成时均在 `engine_log.txt` 打印每个目录的 `mode`、`uchg` 状态与警告原因（仅在 `ok`/`writeOK` 时执行加锁）。
 - **完善问题指南**：新增第 7 条「双卡 DSDS 通话无服务 / 30 秒无服务 / 提示无法上网 / 允许切换蜂窝数据与 VoNR 回退排查」。
 - **门禁升级**：`scripts/verify_repo.py` 新增 `ShowVoNRSwitch` / `SupportsVoNR` 与 `74.0` 覆盖断言。
+- **体验补全（保持 `1.4.1 build 15`）**：
+  - 新增简洁蓝白 `5GA` 桌面图标（`AppIcon60x60@2x.png` 120×120、`AppIcon60x60@3x.png` 180×180，无透明通道 RGB PNG，配置 `CFBundleIcons`）。
+  - `Info.plist` 补齐 `CFBundleLocalizations = ["zh_CN"]`，统一系统弹窗/分享/文件选择器中文按钮。
+  - 「日志」页右上角新增 `.txt` 分享按钮，方便用户无数据线直接导出当前日志或深度体检报告。
+  - 清理 `StandaloneEngine.m` `SA_PermDiag` 中未使用的 `fgid` 变量（自家源码零编译警告）。
 
 ## [1.4.0] (build 14) - 2026-12-27
 

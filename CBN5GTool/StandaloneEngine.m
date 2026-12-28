@@ -139,10 +139,9 @@ static BOOL SA_PrepareDirWritable(NSString *dir, NSMutableArray<NSString *> *cre
 // 生成文件权限诊断信息（便于定位 root 属主文件导致的 EACCES）
 static NSString *SA_PermDiag(NSString *path) {
     struct stat st;
-    unsigned int fuid = 99999, fgid = 99999, fmode = 0, fflags = 0;
+    unsigned int fuid = 99999, fmode = 0, fflags = 0;
     if (SA_Lstat(path, &st)) {
         fuid = (unsigned int)st.st_uid;
-        fgid = (unsigned int)st.st_gid;
         fmode = (unsigned int)(st.st_mode & 0777);
         fflags = (unsigned int)st.st_flags;
     }

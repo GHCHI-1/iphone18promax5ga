@@ -126,6 +126,7 @@ assert pl["CFBundleShortVersionString"] == "1.4.1" and pl["CFBundleVersion"] == 
 for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist", "cmcc_official_base.plist",
           "unicom_pri.der.pri", "telecom_pri.der.pri", "cbn_official_6162.der.pri", "cbn_official_base.plist",
           "cbn_73_fallback.plist", "donate_qr.jpg", "donate_wechat.jpg",
+          "AppIcon60x60@2x.png", "AppIcon60x60@3x.png",
           "cmcc_official_742_clean.plist", "unicom_official_742_clean.plist", "telecom_official_742_clean.plist"]:
     assert os.path.isfile(os.path.join(app, f)), "Missing resource: " + f
 print("All required resources verified in .app bundle.")
