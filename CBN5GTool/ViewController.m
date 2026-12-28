@@ -33,6 +33,111 @@ static void SA_ApplySquircle(UIView *v, CGFloat radius) {
     v.layer.cornerCurve = @"continuous";
 }
 
+static UIColor *SA_GlassBorderColor(UITraitCollection *tc) {
+    BOOL dark = (tc && tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+    return dark ? [UIColor colorWithWhite:1.0 alpha:0.16] : [UIColor colorWithWhite:1.0 alpha:0.78];
+}
+
+// 原生毛玻璃卡片：零新增框架、自适应深浅色、带高光细边与连续圆角
+@interface SA_GlassCard : UIView
+@property (nonatomic, strong, readonly) UIView *contentView;
+- (instancetype)initWithRadius:(CGFloat)radius style:(UIBlurEffectStyle)style;
+@end
+
+@implementation SA_GlassCard {
+    UIVisualEffectView *_blurView;
+}
+- (instancetype)initWithRadius:(CGFloat)radius style:(UIBlurEffectStyle)style {
+    self = [super initWithFrame:CGRectZero];
+    if (self) {
+        self.backgroundColor = [UIColor clearColor];
+        SA_ApplySquircle(self, radius);
+        self.layer.borderWidth = 0.75;
+        self.layer.borderColor = SA_GlassBorderColor(self.traitCollection).CGColor;
+
+        _blurView = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:style]];
+        SA_ApplySquircle(_blurView, radius);
+        _blurView.clipsToBounds = YES;
+        _blurView.translatesAutoresizingMaskIntoConstraints = NO;
+        [self addSubview:_blurView];
+        [NSLayoutConstraint activateConstraints:@[
+            [_blurView.topAnchor constraintEqualToAnchor:self.topAnchor],
+            [_blurView.bottomAnchor constraintEqualToAnchor:self.bottomAnchor],
+            [_blurView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+            [_blurView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor]
+        ]];
+    }
+    return self;
+}
+- (UIView *)contentView { return _blurView.contentView; }
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    self.layer.borderColor = SA_GlassBorderColor(self.traitCollection).CGColor;
+}
+@end
+
+// 纯 UIKit 柔和渐变光晕玻璃底（零图片体积、零 CoreGraphics/QuartzCore 额外链接）
+static void SA_InstallAmbientBackdrop(UIView *hostView) {
+    UIView *bg = [[UIView alloc] init];
+    bg.backgroundColor = [UIColor systemGroupedBackgroundColor];
+    bg.userInteractionEnabled = NO;
+    bg.clipsToBounds = YES;
+    bg.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIColor *c1 = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return [[UIColor systemBlueColor] colorWithAlphaComponent:(dark ? 0.34 : 0.24)];
+    }];
+    UIColor *c2 = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return [[UIColor systemIndigoColor] colorWithAlphaComponent:(dark ? 0.26 : 0.18)];
+    }];
+    UIColor *c3 = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return [[UIColor systemTealColor] colorWithAlphaComponent:(dark ? 0.24 : 0.20)];
+    }];
+
+    UIView *orb1 = [[UIView alloc] init]; orb1.backgroundColor = c1; orb1.layer.cornerRadius = 170; orb1.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *orb2 = [[UIView alloc] init]; orb2.backgroundColor = c2; orb2.layer.cornerRadius = 155; orb2.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *orb3 = [[UIView alloc] init]; orb3.backgroundColor = c3; orb3.layer.cornerRadius = 185; orb3.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIVisualEffectView *mist = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterial]];
+    mist.translatesAutoresizingMaskIntoConstraints = NO;
+
+    [bg addSubview:orb1];
+    [bg addSubview:orb2];
+    [bg addSubview:orb3];
+    [bg addSubview:mist];
+
+    [hostView insertSubview:bg atIndex:0];
+    [NSLayoutConstraint activateConstraints:@[
+        [bg.topAnchor constraintEqualToAnchor:hostView.topAnchor],
+        [bg.bottomAnchor constraintEqualToAnchor:hostView.bottomAnchor],
+        [bg.leadingAnchor constraintEqualToAnchor:hostView.leadingAnchor],
+        [bg.trailingAnchor constraintEqualToAnchor:hostView.trailingAnchor],
+
+        [orb1.widthAnchor constraintEqualToConstant:340],
+        [orb1.heightAnchor constraintEqualToConstant:340],
+        [orb1.topAnchor constraintEqualToAnchor:bg.topAnchor constant:-60],
+        [orb1.leadingAnchor constraintEqualToAnchor:bg.leadingAnchor constant:-90],
+
+        [orb2.widthAnchor constraintEqualToConstant:310],
+        [orb2.heightAnchor constraintEqualToConstant:310],
+        [orb2.topAnchor constraintEqualToAnchor:bg.topAnchor constant:90],
+        [orb2.trailingAnchor constraintEqualToAnchor:bg.trailingAnchor constant:110],
+
+        [orb3.widthAnchor constraintEqualToConstant:370],
+        [orb3.heightAnchor constraintEqualToConstant:370],
+        [orb3.bottomAnchor constraintEqualToAnchor:bg.bottomAnchor constant:80],
+        [orb3.centerXAnchor constraintEqualToAnchor:bg.centerXAnchor constant:-30],
+
+        [mist.topAnchor constraintEqualToAnchor:bg.topAnchor],
+        [mist.bottomAnchor constraintEqualToAnchor:bg.bottomAnchor],
+        [mist.leadingAnchor constraintEqualToAnchor:bg.leadingAnchor],
+        [mist.trailingAnchor constraintEqualToAnchor:bg.trailingAnchor]
+    ]];
+}
+
 static UILabel *MKLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
     UILabel *l = [[UILabel alloc] init];
     l.text = text;
@@ -44,9 +149,7 @@ static UILabel *MKLabel(NSString *text, CGFloat size, UIFontWeight weight, UICol
 }
 
 static UIView *MKCard(UIStackView **outStack, CGFloat spacing, UIEdgeInsets insets) {
-    UIView *card = [[UIView alloc] init];
-    card.backgroundColor = CBNCardBg();
-    SA_ApplySquircle(card, 20.0);
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 style:UIBlurEffectStyleSystemThinMaterial];
     card.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIStackView *st = [[UIStackView alloc] init];
@@ -56,12 +159,12 @@ static UIView *MKCard(UIStackView **outStack, CGFloat spacing, UIEdgeInsets inse
     st.layoutMargins = insets;
     st.layoutMarginsRelativeArrangement = YES;
     st.translatesAutoresizingMaskIntoConstraints = NO;
-    [card addSubview:st];
+    [card.contentView addSubview:st];
     [NSLayoutConstraint activateConstraints:@[
-        [st.topAnchor constraintEqualToAnchor:card.topAnchor],
-        [st.bottomAnchor constraintEqualToAnchor:card.bottomAnchor],
-        [st.leadingAnchor constraintEqualToAnchor:card.leadingAnchor],
-        [st.trailingAnchor constraintEqualToAnchor:card.trailingAnchor]
+        [st.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+        [st.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+        [st.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+        [st.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor]
     ]];
     if (outStack) *outStack = st;
     return card;
@@ -74,9 +177,9 @@ static UIButton *MKCfgBtn(NSString *title, NSString *symName, BOOL filled, UICol
     cfg.title = title;
     cfg.baseBackgroundColor = tint;
     cfg.baseForegroundColor = fg;
-    cfg.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    cfg.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     cfg.imagePadding = 6.0;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(10, 12, 10, 12);
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(10, 14, 10, 14);
     if (symName.length) {
         UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:fontSize - 1 weight:UIFontWeightSemibold];
         cfg.image = [UIImage systemImageNamed:symName withConfiguration:ic];
@@ -109,14 +212,13 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 }
 
 static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSString *subtitle, UILabel **subOut, id target, SEL action) {
-    UIView *card = [[UIView alloc] init];
-    card.backgroundColor = CBNCardBg();
-    SA_ApplySquircle(card, 18.0);
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:18.0 style:UIBlurEffectStyleSystemThinMaterial];
     card.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *cv = card.contentView;
 
     UIView *iconBg = [[UIView alloc] init];
-    iconBg.backgroundColor = [tint colorWithAlphaComponent:0.14];
-    SA_ApplySquircle(iconBg, 9.0);
+    iconBg.backgroundColor = [tint colorWithAlphaComponent:0.16];
+    SA_ApplySquircle(iconBg, 10.0);
     iconBg.userInteractionEnabled = NO;
     iconBg.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -140,23 +242,23 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     arrow.userInteractionEnabled = NO;
     arrow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (UIView *v in @[iconBg, tL, sL, arrow]) [card addSubview:v];
+    for (UIView *v in @[iconBg, tL, sL, arrow]) [cv addSubview:v];
     [NSLayoutConstraint activateConstraints:@[
-        [iconBg.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
-        [iconBg.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
+        [iconBg.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:16],
+        [iconBg.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
         [iconBg.widthAnchor constraintEqualToConstant:34],
         [iconBg.heightAnchor constraintEqualToConstant:34],
         [iv.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
         [iv.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor],
-        [tL.topAnchor constraintEqualToAnchor:card.topAnchor constant:13],
+        [tL.topAnchor constraintEqualToAnchor:cv.topAnchor constant:13],
         [tL.leadingAnchor constraintEqualToAnchor:iconBg.trailingAnchor constant:12],
         [tL.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-10],
         [sL.topAnchor constraintEqualToAnchor:tL.bottomAnchor constant:2],
         [sL.leadingAnchor constraintEqualToAnchor:tL.leadingAnchor],
         [sL.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-10],
-        [sL.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-13],
-        [arrow.centerYAnchor constraintEqualToAnchor:card.centerYAnchor],
-        [arrow.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [sL.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-13],
+        [arrow.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [arrow.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-16],
         [arrow.widthAnchor constraintEqualToConstant:12],
         [card.heightAnchor constraintGreaterThanOrEqualToConstant:64]
     ]];
@@ -243,7 +345,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.title = @"赞赏支持";
-    self.view.backgroundColor = CBNBg();
+    self.view.backgroundColor = [UIColor clearColor];
+    SA_InstallAmbientBackdrop(self.view);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     if (self.presentingViewController) {
         self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(onCloseSheet)];
@@ -341,6 +444,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     [super viewDidLoad];
     self.title = @"运行日志";
     self.view.backgroundColor = CBNBg();
+    SA_InstallAmbientBackdrop(self.view);
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShareCurrentLog)];
     _sources = @[
@@ -352,7 +456,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     ];
 
     UIView *topWrap = [[UIView alloc] init];
-    topWrap.backgroundColor = CBNBg();
+    topWrap.backgroundColor = [UIColor clearColor];
     topWrap.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:topWrap];
 
@@ -365,19 +469,19 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     _metaLabel = MKLabel(@"", 12, UIFontWeightMedium, CBNSub());
     _metaLabel.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIButton *bRefresh = MKBtn(@"刷新", CBNCardBg(), CBNBlue(), 12);
+    UIButton *bRefresh = MKBtn(@"刷新", [UIColor secondarySystemFillColor], CBNBlue(), 19);
     [bRefresh.heightAnchor constraintEqualToConstant:38].active = YES;
     [bRefresh addTarget:self action:@selector(onRefreshBtn:) forControlEvents:UIControlEventTouchUpInside];
 
-    UIButton *bCopy = MKBtn(@"复制", CBNCardBg(), CBNBlue(), 12);
+    UIButton *bCopy = MKBtn(@"复制", [UIColor secondarySystemFillColor], CBNBlue(), 19);
     [bCopy.heightAnchor constraintEqualToConstant:38].active = YES;
     [bCopy addTarget:self action:@selector(onCopy) forControlEvents:UIControlEventTouchUpInside];
 
-    UIButton *bDiag = MKBtn(@"体检", CBNCardBg(), CBNBlue(), 12);
+    UIButton *bDiag = MKBtn(@"体检", [UIColor secondarySystemFillColor], CBNBlue(), 19);
     [bDiag.heightAnchor constraintEqualToConstant:38].active = YES;
     [bDiag addTarget:self action:@selector(onRunDeepDiag) forControlEvents:UIControlEventTouchUpInside];
 
-    UIButton *bCheck = MKBtn(@"自检", CBNCardBg(), CBNBlue(), 12);
+    UIButton *bCheck = MKBtn(@"自检", [UIColor secondarySystemFillColor], CBNBlue(), 19);
     [bCheck.heightAnchor constraintEqualToConstant:38].active = YES;
     [bCheck addTarget:self action:@selector(onVerifyAssets) forControlEvents:UIControlEventTouchUpInside];
 
@@ -407,8 +511,10 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     ]];
 
     UIView *logCard = [[UIView alloc] init];
-    logCard.backgroundColor = [UIColor colorWithRed:0.11 green:0.12 blue:0.15 alpha:1];
-    SA_ApplySquircle(logCard, 16.0);
+    logCard.backgroundColor = [UIColor colorWithRed:0.11 green:0.12 blue:0.15 alpha:0.92];
+    SA_ApplySquircle(logCard, 18.0);
+    logCard.layer.borderWidth = 0.75;
+    logCard.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
     logCard.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:logCard];
 
@@ -1143,6 +1249,14 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     self.navigationController.navigationBar.prefersLargeTitles = YES;
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeAlways;
     self.navigationController.navigationBar.tintColor = CBNBlue();
+    UINavigationBarAppearance *stdNav = [[UINavigationBarAppearance alloc] init];
+    [stdNav configureWithDefaultBackground];
+    UINavigationBarAppearance *edgeNav = [[UINavigationBarAppearance alloc] init];
+    [edgeNav configureWithTransparentBackground];
+    self.navigationItem.standardAppearance = stdNav;
+    self.navigationItem.compactAppearance = stdNav;
+    self.navigationItem.scrollEdgeAppearance = edgeNav;
+    SA_InstallAmbientBackdrop(self.view);
 
     eng = [StandaloneEngine sharedEngine];
     [eng startUsbPolling];
@@ -1239,12 +1353,13 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 
 - (void)buildSimpleUI {
     _scrollView = [[UIScrollView alloc] init];
+    _scrollView.backgroundColor = [UIColor clearColor];
     _scrollView.alwaysBounceVertical = YES;
     _scrollView.showsVerticalScrollIndicator = NO;
     _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_scrollView];
     [NSLayoutConstraint activateConstraints:@[
-        [_scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [_scrollView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
         [_scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
@@ -1329,8 +1444,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     [headRow.heightAnchor constraintEqualToConstant:32].active = YES;
 
     UIView *slotPill = [[UIView alloc] init];
-    slotPill.backgroundColor = [CBNBlue() colorWithAlphaComponent:0.12];
-    SA_ApplySquircle(slotPill, 8.0);
+    slotPill.backgroundColor = [CBNBlue() colorWithAlphaComponent:0.14];
+    SA_ApplySquircle(slotPill, 13.0);
     slotPill.translatesAutoresizingMaskIntoConstraints = NO;
 
     UIImageSymbolConfiguration *simIc = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIFontWeightSemibold];
