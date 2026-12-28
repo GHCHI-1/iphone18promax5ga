@@ -2013,7 +2013,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     nav.navigationBar.tintColor = CBNBlue();
     UISheetPresentationController *sheet = nav.sheetPresentationController;
     if (sheet) {
-        sheet.detents = @[[UISheetPresentationDetent largeDetent]];
+        sheet.detents = @[[UISheetPresentationControllerDetent largeDetent]];
         sheet.prefersGrabberVisible = YES;
         sheet.preferredCornerRadius = 28.0;
     }
