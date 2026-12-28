@@ -4,20 +4,42 @@
 
 > **版权与转载声明**：本项目由 `biglod` 维护（邮箱：`biglod@163.com`），整体以 **GPL-3.0-or-later** 开源发布，从未授权任何第三方收费代刷、倒卖或冒充原创。引用、演示、分发或商业使用前请务必阅读完整声明：[STATEMENT.md](STATEMENT.md)。
 
-> **说明**：旧版 `v1.3.4～v1.3.9` 已全部弃用；当前最新源码为 **v1.4.1 (build 15)**（基于 `v1.4.0` 恢复 VoNR 开关并兼容 `74.0`）。
+> **说明**：旧版 `v1.3.4～v1.3.9` 已全部弃用；当前最新源码与推荐版本为 **v1.4.2 (build 16)**（基于 `v1.4.1` 新增官方 `74.0.2` 纯净底稿兜底还原、修复恢复吞错并内置版权与声明文件）。
 
 - **已实测**：中国移动（46000，n41 频段跑出 5GA）、中国广电（46015）5GA 正常激活与驻留。
 - **适配备用（未经真机插卡实测）**：中国联通、中国电信按相同原理完成官方参数适配，不保证所有环境可用。
 - **适用前提**：美版**有锁**机器仍需配合原有可用的卡贴/解锁环境，**本工具不破解运营商网络锁**。
 
 ## 未签名安装包下载
-- **v1.4.1 (build 15)（推荐，纯未签名）**：
-  - Release 页面：[运营商5GA助手 v1.4.1 (build 15)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.1)
-  - 浏览器直链：[Operator5GA_1.4.1_b15_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.1_b15_unsigned.ipa)（`571,157` 字节，SHA-256：`fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16`）
+- **v1.4.2 (build 16)（最新推荐，纯未签名，已内置 `LICENSE` / `NOTICE.txt` / `STATEMENT.md` 与界面版权声明）**：
+  - Release 页面：[运营商5GA助手 v1.4.2 (build 16)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.2)（发布时间：`2026-12-28 21:00:24 UTC+8`）
+  - 浏览器直链：[Operator5GA_1.4.2_b16_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.2_b16_unsigned.ipa)（`598,128` 字节，SHA-256：`f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d`）
   - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
+- **v1.4.1 (build 15)（历史 Release，纯未签名）**：
+  - Release 页面：[运营商5GA助手 v1.4.1 (build 15)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.1)（发布时间：`2026-12-28 13:03:10 UTC+8`）
 - **v1.4.0 (build 14)（历史 Release，纯未签名）**：
-  - Release 页面：[运营商5GA助手 v1.4.0 (build 14)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0)
-- 历史稳定版备用：[Operator5GA_1.3.3_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/raw/refs/heads/main/packages/Operator5GA_1.3.3_unsigned.ipa)
+  - Release 页面：[运营商5GA助手 v1.4.0 (build 14)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0)（发布时间：`2026-12-27 23:12:14 UTC+8`）
+- **v1.3.3 (build 13)（历史稳定版，纯未签名）**：
+  - Release 页面：[运营商5GA助手 v1.3.3](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.3.3)（发布时间：`2026-12-27 21:23:35 UTC+8`）｜仓库直链：[Operator5GA_1.3.3_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/raw/refs/heads/main/packages/Operator5GA_1.3.3_unsigned.ipa)
+
+## 全版本发布时间线与权属核验
+所有时间均为 **北京时间（UTC+8）**，完整提交记录与 SHA-256 核验清单见 [docs/EVIDENCE_TIMELINE.md](docs/EVIDENCE_TIMELINE.md) 与 [CHANGELOG.md](CHANGELOG.md)。
+
+| 版本 | 类型 | 源码提交时间（UTC+8） | GitHub Release 发布时间（UTC+8） | 安装包大小 | SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| [**v1.4.2 (build 16)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.2) | 正式 Release（最新） | `2026-12-28 17:27:12` ([`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c)) | `2026-12-28 21:00:24` | `598,128` B | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
+| [**v1.4.1 (build 15)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.1) | 正式 Release | `2026-12-28 13:02:54` ([`efb6b2b`](https://github.com/biglod/iphone18promax5ga/commit/efb6b2b625c85a0db648d1dcb3aca8e47c55fd81)) | `2026-12-28 13:03:10` | `571,157` B | `fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16` |
+| [**v1.4.0 (build 14)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0) | 正式 Release | `2026-12-27 21:54:00` ([`553f72d`](https://github.com/biglod/iphone18promax5ga/commit/553f72dff0a0f6a8a46f526941cbae603fa5f3df)) | `2026-12-27 23:12:14` | `531,173` B | `7053c7db55a9f114941bfbfa280a74c130e551f84ea70d2eb1c8cbf73b50458b` |
+| `v1.3.4 ～ v1.3.9` | 已弃用下架 | — | 已下架 | — | — |
+| [**v1.3.3 (build 13)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.3.3) | 正式 Release | `2026-12-27 09:48:43` ([`e83aecb`](https://github.com/biglod/iphone18promax5ga/commit/e83aecba24cc7944011908a3c9bc953d8e1c44a0)) | `2026-12-27 21:23:35` | `416,780` B | `1f6f06d755abfdd0ae71cfc3cfce34633d75996ff0402afc2a4efce56c8bf5f2` |
+| `v1.3.2 (build 12)` | 源码提交（无独立包） | `2026-12-27 00:58:39` ([`03416eb`](https://github.com/biglod/iphone18promax5ga/commit/03416ebb7d02e6a8d9d9dede2ee4c6126fe98fac)) | — | — | — |
+| `v1.3.1 (build 11)` | 初始开源提交 | `2026-12-26 23:15:20` ([`281ef43`](https://github.com/biglod/iphone18promax5ga/commit/281ef4374e551aabb0171d2df440540af1fa5f30)) | — | — | — |
+
+### v1.4.2 (build 16) 更新说明
+- **新增官方纯净底稿兜底还原**：在「安全备份与恢复 → 快捷操作」新增「恢复官方纯净底稿（兜底）」，不依赖历史备份即可写回官方 `iPhone17 74.0.2` 原生参数并归位被误指的软链、解锁目录为 `0755`。
+- **修复恢复静默吞错与首次全量基线快照**：逐条收集 `symlink` / 写入错误，失败即如实报错；首次 `original_baseline` 改为全量快照并记录 `app_version`。
+- **内置版权与开源声明**：自本版起安装包内直接随附 `LICENSE`、`NOTICE.txt`、`STATEMENT.md` 及 `Info.plist` 版权字段，App 主页与「开源协议与版权声明」入口展示作者 `biglod` 与官方仓库地址。
+- **内置素材校验细分诊断**：`SA_LoadAndVerifyBundledAsset` 区分缺失、0 字节、长度/SHA-256 不符；体检报告新增 27 项内置素材完整性自检。
 
 ### v1.4.1 (build 15) 更新说明
 - **恢复四家「独立 5G 语音（VoNR）」开关**：移动、联通、电信、广电统一开启 `ShowVoNRSwitch = YES` 与 `SupportsVoNR = YES`；卡片副行提示 `VoNR已开` / `VoNR隐藏`（通话异常时可手动关闭回退 VoLTE）。
@@ -68,7 +90,7 @@
 许多旧工具（基于 CarrierLab / LockIPCC 思路）虽已能触发部分 5G 参数，但因缺乏完整的国内运营商 IMS 信令参数适配，IMS 注册与 IPv6 承载协商异常，常表现为开关飞行模式闪现一下 5G 后掉回 4G。本工具通过完整官方配置与官方 PRI 对齐大幅改善驻留稳定性。
 
 ## 使用方法
-1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.1_b15_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
+1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.2_b16_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
 2. 打开 App（纯本地运行，无任何联网上报），主页自动识别卡 1 / 卡 2 运营商。
 3. 点击对应卡片 **「开启 5G/5GA」**，工具会在写入前自动备份原配置并显示进度。若出现能上网但打不了电话，可先在右上角「更改」→「PLMN 归属域」切换归属域后再写入。
 4. 写入成功后 **手动关机再开机**（滑动关机，等屏幕全黑约 10 秒后再按电源键开机）。
