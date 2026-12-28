@@ -601,14 +601,16 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 }
 
 - (BOOL)ensureAccessForBackupOp {
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     @try {
-        if ([_eng ensureSystemAccess]) return YES;
+        if ([_eng ensureSystemAccessOnce]) return YES;
         [_eng warmHotdogServices];
     } @catch (__unused NSException *ex) {}
-    for (int i = 0; i < 6; i++) {
-        usleep(1500000);
+    for (int i = 0; i < 3; i++) {
+        if (CFAbsoluteTimeGetCurrent() - start > 15.0) break;
+        usleep(1000000);
         @try {
-            if ([_eng ensureSystemAccess]) return YES;
+            if ([_eng ensureSystemAccessOnce]) return YES;
         } @catch (__unused NSException *ex) {}
     }
     return NO;
@@ -1102,6 +1104,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 @property (nonatomic, strong) UIView *progressBox;
 @property (nonatomic, strong) UIProgressView *progressView;
 @property (nonatomic, strong) UILabel *progressLabel;
+@property (nonatomic, strong) UIButton *cancelBtn;
 @end
 @implementation SimCardBox
 @end
@@ -1109,6 +1112,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 #pragma mark - 主界面
 
 @interface ViewController ()
+@property (atomic, assign) BOOL cancelAccessRequested;
+@property (atomic, assign) BOOL inWritePhase;
 @end
 
 @implementation ViewController {
@@ -1155,9 +1160,10 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     [eng setLogHandler:^(NSString *msg) {
         dispatch_async(dispatch_get_main_queue(), ^{
             ViewController *s = ws;
-            if (!s || !s->_isBusy) return;
+            if (!s || !s->_isBusy || !s.inWritePhase) return;
             SimCardBox *b = [s boxForSlot:s->_activeSlot];
-            if (b) b.progressLabel.text = msg.length > 46 ? [[msg substringToIndex:46] stringByAppendingString:@"…"] : msg;
+            if (b && [msg hasPrefix:@"══"]) return;
+            if (b && msg.length > 0 && msg.length <= 42) b.progressLabel.text = msg;
         });
     }];
 
@@ -1206,9 +1212,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 
 - (void)onTapStatusLabel:(UITapGestureRecognizer *)gr {
     if (_isBusy || _refreshInFlight) return;
-    NSString *tapSlot = (gr.view.tag == 11) ? @"2" : @"1";
     SimCardBox *b = (gr.view.tag == 11) ? _box2 : _box1;
-    b.statusLabel.text = @"… 正在获取权限并读取真实状态…";
+    b.statusLabel.text = @"正在刷新状态…";
     b.statusLabel.textColor = CBNBlue();
     _lastGrantOK = NO;
     __weak typeof(self) ws = self;
@@ -1216,7 +1221,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
         ViewController *s = ws;
         if (!s) return;
         BOOL okA = NO;
-        @try { okA = [s ensureAccessAutoForSlot:tapSlot]; } @catch (__unused NSException *e) {}
+        @try { okA = [s->eng ensureSystemAccessOnce]; } @catch (__unused NSException *e) {}
         s->_lastGrantOK = okA;
         [s refreshBothSlotsReadOnly];
     });
@@ -1436,29 +1441,55 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     [btnRow addArrangedSubview:bRest];
     [st addArrangedSubview:btnRow];
 
-    // 进度区域（默认隐藏，操作时显示）
+    // 进度区域（默认隐藏；权限等待阶段显示「取消」，开始写入后自动隐藏）
     UIView *pBox = [[UIView alloc] init];
     pBox.hidden = YES;
     pBox.translatesAutoresizingMaskIntoConstraints = NO;
     UIProgressView *pv = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
     pv.progressTintColor = CBNBlue();
     pv.trackTintColor = [UIColor tertiarySystemFillColor];
+    SA_ApplySquircle(pv, 3.0);
+    pv.clipsToBounds = YES;
     pv.translatesAutoresizingMaskIntoConstraints = NO;
-    UILabel *pL = MKLabel(@"", 12, UIFontWeightRegular, CBNSub());
+
+    UILabel *pL = MKLabel(@"", 12, UIFontWeightMedium, CBNSub());
+    pL.numberOfLines = 1;
+    pL.lineBreakMode = NSLineBreakByTruncatingTail;
+
+    UIButtonConfiguration *cCfg = [UIButtonConfiguration plainButtonConfiguration];
+    cCfg.title = @"取消";
+    cCfg.baseForegroundColor = CBNBlue();
+    cCfg.contentInsets = NSDirectionalEdgeInsetsMake(0, 8, 0, 0);
+    cCfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[NSFontAttributeName] = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
+        return out;
+    };
+    UIButton *cBtn = [UIButton buttonWithConfiguration:cCfg primaryAction:nil];
+    cBtn.hidden = YES;
+    cBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [cBtn addTarget:self action:@selector(onCancelAccessTapped) forControlEvents:UIControlEventTouchUpInside];
+
     [pBox addSubview:pv];
     [pBox addSubview:pL];
+    [pBox addSubview:cBtn];
     [NSLayoutConstraint activateConstraints:@[
-        [pv.topAnchor constraintEqualToAnchor:pBox.topAnchor],
+        [pv.topAnchor constraintEqualToAnchor:pBox.topAnchor constant:2],
         [pv.leadingAnchor constraintEqualToAnchor:pBox.leadingAnchor],
         [pv.trailingAnchor constraintEqualToAnchor:pBox.trailingAnchor],
-        [pL.topAnchor constraintEqualToAnchor:pv.bottomAnchor constant:6],
+        [pv.heightAnchor constraintEqualToConstant:6],
+        [pL.topAnchor constraintEqualToAnchor:pv.bottomAnchor constant:7],
         [pL.leadingAnchor constraintEqualToAnchor:pBox.leadingAnchor],
-        [pL.trailingAnchor constraintEqualToAnchor:pBox.trailingAnchor],
-        [pL.bottomAnchor constraintEqualToAnchor:pBox.bottomAnchor]
+        [pL.bottomAnchor constraintEqualToAnchor:pBox.bottomAnchor],
+        [cBtn.centerYAnchor constraintEqualToAnchor:pL.centerYAnchor],
+        [cBtn.trailingAnchor constraintEqualToAnchor:pBox.trailingAnchor],
+        [pL.trailingAnchor constraintLessThanOrEqualToAnchor:cBtn.leadingAnchor constant:-6]
     ]];
+    [cBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     box.progressBox = pBox;
     box.progressView = pv;
     box.progressLabel = pL;
+    box.cancelBtn = cBtn;
     [st addArrangedSubview:pBox];
 
     return box;
@@ -1707,8 +1738,18 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
             if (icfg.showsActivityIndicator) { icfg.showsActivityIndicator = NO; b.installBtn.configuration = icfg; }
             UIButtonConfiguration *rcfg = b.restoreBtn.configuration;
             if (rcfg.showsActivityIndicator) { rcfg.showsActivityIndicator = NO; b.restoreBtn.configuration = rcfg; }
+            b.cancelBtn.hidden = YES;
             b.progressBox.hidden = YES;
         }
+    }
+}
+
+- (void)onCancelAccessTapped {
+    self.cancelAccessRequested = YES;
+    SimCardBox *b = [self boxForSlot:_activeSlot];
+    if (b) {
+        b.cancelBtn.enabled = NO;
+        b.progressLabel.text = @"正在取消…";
     }
 }
 
@@ -1719,11 +1760,14 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     btn.configuration = cfg;
 }
 
-- (void)updateProgressOnMainForSlot:(NSString *)slot step:(NSInteger)step total:(NSInteger)total text:(NSString *)text {
+- (void)updateProgressOnMainForSlot:(NSString *)slot fraction:(float)fraction text:(NSString *)text showCancel:(BOOL)showCancel {
     SimCardBox *b = [self boxForSlot:slot];
     if (!b) return;
     b.progressBox.hidden = NO;
-    if (total > 0) [b.progressView setProgress:((float)step / (float)total) animated:YES];
+    b.cancelBtn.hidden = !showCancel;
+    b.cancelBtn.enabled = showCancel && !self.cancelAccessRequested;
+    float clamped = fmaxf(0.0f, fminf(1.0f, fraction));
+    [b.progressView setProgress:clamped animated:YES];
     if (text.length) b.progressLabel.text = text;
 }
 
@@ -1732,12 +1776,12 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
-        [self showAlert:@"未识别该卡运营商" msg:@"SIM 卡暂未上报运营商信息。请点卡片右上角的「更改」手动选择中国移动 / 联通 / 电信 / 广电后再开启。"];
+        [self showAlert:@"未识别运营商" msg:@"请先点卡片右上角「更改 ▾」指定移动 / 联通 / 电信 / 广电后再开启。"];
         return;
     }
     NSString *title = [eng carrierTitleForType:cType];
     UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]
-        message:@"将写入该运营商官方 5G/5GA 参数并自动备份原配置（不改动另一张卡的配置）。\n\n完成后需要【手动关机再开机】生效。"
+        message:@"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。"
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"立即开启" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
@@ -1752,8 +1796,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     NSString *slot = (sender.tag == 301) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     NSString *title = [eng carrierTitleForType:cType];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@ 的原生配置？", slot]
-        message:[NSString stringWithFormat:@"将把卡 %@（%@）的软链与运营商配置还原到本工具修改前的备份状态，不会回滚另一张卡的配置内容。\n\n恢复后需要【手动关机再开机】生效。", slot, title ?: @""]
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@ 原生配置？", slot]
+        message:[NSString stringWithFormat:@"只还原卡 %@（%@）的软链与配置，不回滚另一张卡。完成后请【手动关机再开机】。", slot, title ?: @""]
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"恢复本卡" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
@@ -1763,20 +1807,32 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     [self presentViewController:a animated:YES completion:nil];
 }
 
-// 纯自动授权（温和串行重试，不使用 UIDocumentPicker 文件夹选择器，杜绝因文件选择器扩展导致的退桌面）
+// 轻量权限获取：最多重试 3 次、单次只调 ensureBaseGrants（不叠加双倍探测），总预算 15s 且支持随时取消
 - (BOOL)ensureAccessAutoForSlot:(NSString *)slot {
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
     @try {
-        if ([eng ensureSystemAccess]) return YES;
+        if ([eng ensureSystemAccessOnce]) return YES;
+        if (self.cancelAccessRequested) return NO;
         [eng warmHotdogServices];
     } @catch (__unused NSException *ex) {}
-    for (int i = 0; i < 6; i++) {
-        usleep(1500000); // 1.5s
+
+    for (int i = 0; i < 3; i++) {
+        if (self.cancelAccessRequested || (CFAbsoluteTimeGetCurrent() - start > 15.0)) break;
+        for (int t = 0; t < 10; t++) {
+            if (self.cancelAccessRequested) return NO;
+            usleep(100000); // 100ms 切片，保证点「取消」立刻响应
+        }
+        if (self.cancelAccessRequested) return NO;
         __weak typeof(self) ws = self;
-        NSString *txt = [NSString stringWithFormat:@"正在自动获取写入权限 (%d/6)…", i + 1];
-        dispatch_async(dispatch_get_main_queue(), ^{ [ws updateProgressOnMainForSlot:slot step:i total:6 text:txt]; });
+        float frac = 0.08f + 0.04f * (float)(i + 1);
+        NSString *txt = [NSString stringWithFormat:@"申请系统权限 (%d/3)…", i + 1];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ViewController *s = ws;
+            if (s && s->_isBusy && !s.inWritePhase) [s updateProgressOnMainForSlot:slot fraction:frac text:txt showCancel:YES];
+        });
         @try {
-            if ([eng ensureSystemAccess]) {
-                [eng log:@"✅ 自动获取系统写入权限成功"];
+            if ([eng ensureSystemAccessOnce]) {
+                [eng log:@"✅ 自动获取系统读写权限成功（第 %d 次重试）", i + 1];
                 return YES;
             }
         } @catch (__unused NSException *ex) {}
@@ -1785,16 +1841,20 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 }
 
 - (void)runInstallSlot:(NSString *)slot type:(NSString *)cType {
+    self.cancelAccessRequested = NO;
+    self.inWritePhase = NO;
     [self setBusyUI:YES];
     _activeSlot = slot;
     [self setButtonSpinner:[self boxForSlot:slot].installBtn spinning:YES];
-    [self updateProgressOnMainForSlot:slot step:0 total:5 text:@"正在准备系统权限…"];
+    [self updateProgressOnMainForSlot:slot fraction:0.05f text:@"准备申请系统权限…" showCancel:YES];
 
     __weak typeof(self) ws = self;
     eng.progressHandler = ^(NSInteger step, NSInteger total, NSString *title) {
         dispatch_async(dispatch_get_main_queue(), ^{
             ViewController *s = ws;
-            if (s && s->_isBusy) [s updateProgressOnMainForSlot:slot step:step total:total text:title];
+            if (!s || !s->_isBusy) return;
+            float ratio = (total > 0) ? ((float)step / (float)total) : 0.0f;
+            [s updateProgressOnMainForSlot:slot fraction:(0.20f + 0.80f * ratio) text:title showCancel:NO];
         });
     };
 
@@ -1802,13 +1862,20 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
         @try {
             BOOL accessOK = [self ensureAccessAutoForSlot:slot];
             if (!accessOK) {
-                [eng log:@"❌ 自动获取系统写入权限未通过，未改动任何文件"];
+                BOOL cancelled = self.cancelAccessRequested;
+                NSString *stTxt = [eng accessStatusText];
+                [eng log:(cancelled ? @"已取消权限申请，未改动任何文件" : @"❌ 未取得系统读写权限（%@），未改动任何文件"), stTxt];
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [ws finishBusyAndRefresh];
-                    [ws showAlert:@"暂时未获得写入权限" msg:@"系统写入授权暂未通过（未改动任何文件）。\n\n请保持屏幕常亮，退出后台占用卡贴通道的 App，稍等 10 秒后重试。若多次失败，点右上角「日志」分享日志排查。"];
+                    if (cancelled) {
+                        [ws showAlert:@"已取消" msg:@"已取消申请权限，未对手机做任何改动。"];
+                    } else {
+                        [ws showAlert:@"未取得读写权限" msg:[NSString stringWithFormat:@"手机配置未被改动。\n\n状态：%@\n\n建议：保持前台亮屏、退出后台同类工具，稍等 10 秒重试或重启一次手机；仍卡住请点「日志 → 本次」分享排查。", stTxt]];
+                    }
                 });
                 return;
             }
+            self.inWritePhase = YES;
             NSError *err = nil;
             BOOL ok = [eng installForSlot:slot carrierType:cType error:&err];
             NSString *reason = err.localizedDescription ?: @"";
@@ -1817,42 +1884,51 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
                 UINotificationFeedbackGenerator *fb = [[UINotificationFeedbackGenerator alloc] init];
                 [fb notificationOccurred:(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError)];
                 if (ok) {
-                    [ws showAlert:[NSString stringWithFormat:@"卡 %@ 写入成功 ✅", slot]
-                              msg:@"5G/5GA 官方配置已写入并锁定。\n\n下一步：请【手动关机再开机】（长按电源键+音量键滑动关机，等屏幕全黑 10 秒后再按电源键开机）。开机后等待约 1 分钟看信号栏。\n\n若只有 5G 没出 5GA，可查看「问题指南」。"];
+                    [ws showAlert:[NSString stringWithFormat:@"卡 %@ 写入成功", slot]
+                              msg:@"配置已写入并锁定。\n\n请【手动关机】等全黑 10 秒后再开机，并在「语音与数据」选「启用 5G」或「自动 5G」，等待约 1 分钟。"];
                 } else {
                     [ws showAlert:@"写入未完成"
-                              msg:[NSString stringWithFormat:@"具体原因：%@\n\n如显示已自动恢复原状，则手机配置未被改坏。可点右上角「日志」→ 分享按钮导出日志排查。", reason.length ? reason : @"未知原因"]];
+                              msg:[NSString stringWithFormat:@"原因：%@\n\n如提示已恢复原状则配置未被改坏。可点右上角「日志」分享排查。", reason.length ? reason : @"未知原因"]];
                 }
             });
         } @catch (NSException *ex) {
             CBNTraceLog(@"runInstallSlot exception: %@", ex.reason);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [ws finishBusyAndRefresh];
-                [ws showAlert:@"操作已安全中止" msg:[NSString stringWithFormat:@"捕获异常（未造成闪退）：%@", ex.reason ?: @"未知"]];
+                [ws showAlert:@"操作已中止" msg:[NSString stringWithFormat:@"捕获异常（未闪退）：%@", ex.reason ?: @"未知"]];
             });
         }
     });
 }
 
 - (void)runRestoreSlot:(NSString *)slot type:(NSString *)cType {
+    self.cancelAccessRequested = NO;
+    self.inWritePhase = NO;
     [self setBusyUI:YES];
     _activeSlot = slot;
     [self setButtonSpinner:[self boxForSlot:slot].restoreBtn spinning:YES];
-    [self updateProgressOnMainForSlot:slot step:0 total:3 text:@"正在准备恢复权限…"];
+    [self updateProgressOnMainForSlot:slot fraction:0.05f text:@"准备申请恢复权限…" showCancel:YES];
 
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{
         @try {
             BOOL accessOK = [self ensureAccessAutoForSlot:slot];
             if (!accessOK) {
+                BOOL cancelled = self.cancelAccessRequested;
+                NSString *stTxt = [eng accessStatusText];
                 dispatch_async(dispatch_get_main_queue(), ^{
                     [ws finishBusyAndRefresh];
-                    [ws showAlert:@"恢复未执行" msg:@"暂时未获得系统目录写入权限，未做任何改动。请稍等片刻再试。"];
+                    if (cancelled) {
+                        [ws showAlert:@"已取消" msg:@"已取消申请权限，未对手机做任何改动。"];
+                    } else {
+                        [ws showAlert:@"恢复未执行" msg:[NSString stringWithFormat:@"未取得读写权限（%@），手机配置未改动。请稍等重试或重启手机。", stTxt]];
+                    }
                 });
                 return;
             }
+            self.inWritePhase = YES;
             dispatch_async(dispatch_get_main_queue(), ^{
-                [ws updateProgressOnMainForSlot:slot step:2 total:3 text:@"正在还原本卡配置…"];
+                [ws updateProgressOnMainForSlot:slot fraction:0.40f text:@"正在校验并还原本卡配置…" showCancel:NO];
             });
             NSError *err = nil;
             BOOL ok = [eng restoreForSlot:slot carrierType:cType error:&err];
@@ -1862,17 +1938,17 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
                 UINotificationFeedbackGenerator *fb = [[UINotificationFeedbackGenerator alloc] init];
                 [fb notificationOccurred:(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError)];
                 if (ok) {
-                    [ws showAlert:@"本卡已恢复原生配置 ✅"
-                              msg:[NSString stringWithFormat:@"卡 %@ 的软链与运营商配置已还原，另一张卡的配置内容未改动。\n\n请【手动关机再开机】使其生效。", slot]];
+                    [ws showAlert:@"本卡已恢复原生配置"
+                              msg:[NSString stringWithFormat:@"卡 %@ 已还原，另一张卡配置未改动。\n\n请【手动关机再开机】生效。", slot]];
                 } else {
-                    [ws showAlert:@"恢复未完成" msg:(reason.length ? reason : @"未找到本卡对应的写入前备份，或权限未就绪。")];
+                    [ws showAlert:@"恢复未完成" msg:(reason.length ? reason : @"未找到本卡备份，或权限未就绪。")];
                 }
             });
         } @catch (NSException *ex) {
             CBNTraceLog(@"runRestoreSlot exception: %@", ex.reason);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [ws finishBusyAndRefresh];
-                [ws showAlert:@"恢复已安全中止" msg:(ex.reason ?: @"未知异常")];
+                [ws showAlert:@"恢复已中止" msg:(ex.reason ?: @"未知异常")];
             });
         }
     });
@@ -1880,6 +1956,8 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
 
 - (void)finishBusyAndRefresh {
     eng.progressHandler = nil;
+    self.inWritePhase = NO;
+    self.cancelAccessRequested = NO;
     [self setBusyUI:NO];
     [self refreshBackupCardSummary];
     __weak typeof(self) ws = self;
