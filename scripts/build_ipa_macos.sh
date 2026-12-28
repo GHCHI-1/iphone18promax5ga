@@ -1,0 +1,196 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+WORK="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SRC="$WORK"
+BUILD="${BUILD_DIR:-$WORK/build}"
+
+CLANG="$(xcrun --sdk iphoneos --find clang)"
+SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+SDK_VER="$(xcrun --sdk iphoneos --show-sdk-version)"
+
+echo "Using clang:   $CLANG"
+echo "Using SDK:     $SDK (iOS $SDK_VER)"
+"$CLANG" --version | head -n 1
+
+OUT="$BUILD/out"
+OBJ="$BUILD/obj"
+rm -rf "$OUT" "$OBJ"
+
+META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
+import os, plistlib, sys
+with open(sys.argv[1], "rb") as fp:
+    pl = plistlib.load(fp)
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.3"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "17"))
+exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
+bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
+print(f"{ver}\n{bld}\n{exe}\n{bid}")
+PY
+)"
+APP_VERSION="$(printf '%s\n' "$META_OUT" | sed -n '1p')"
+APP_BUILD="$(printf '%s\n' "$META_OUT" | sed -n '2p')"
+APP_EXE="$(printf '%s\n' "$META_OUT" | sed -n '3p')"
+APP_ID="$(printf '%s\n' "$META_OUT" | sed -n '4p')"
+
+APP="$OUT/Payload/${APP_EXE}.app"
+mkdir -p "$APP" "$OBJ"
+
+echo "Building ${APP_EXE} (${APP_ID}) v${APP_VERSION} (build ${APP_BUILD}) with iOS SDK ${SDK_VER}"
+
+COMMON_FLAGS=(
+  -target arm64-apple-ios15.0
+  -isysroot "$SDK"
+  -O2
+  -Wall
+  -Wno-deprecated-declarations
+  -Wno-unused-variable
+  -Wno-unused-function
+  -Wno-incompatible-pointer-types
+  -Wno-arc-performSelector-leaks
+  -Wno-incomplete-implementation
+  -Wno-missing-prototypes
+  -I"$SRC/CBN5GTool"
+  -I"$SRC/Vendor/WQAccess"
+)
+
+if [[ ! -f "$SDK/usr/include/xpc/xpc.h" ]]; then
+  echo "SDK omits <xpc/xpc.h>; enabling minimal stub_include"
+  COMMON_FLAGS+=(-I"$SRC/stub_include")
+fi
+
+echo "=== Compiling App sources (ARC) ==="
+APP_OBJS=()
+for name in main CBNTrace AppDelegate ViewController StandaloneEngine; do
+  echo "-> CBN5GTool/${name}.m"
+  "$CLANG" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc \
+    -c "$SRC/CBN5GTool/${name}.m" -o "$OBJ/${name}.o"
+  APP_OBJS+=("$OBJ/${name}.o")
+done
+
+echo "=== Compiling WQAccess library sources (ARC) ==="
+VENDOR_OBJS=()
+for name in WQCore WQLocalization WQAccess WQHotdog WQLaunchServices; do
+  echo "-> Vendor/WQAccess/${name}.m"
+  "$CLANG" "${COMMON_FLAGS[@]}" -fobjc-arc \
+    -c "$SRC/Vendor/WQAccess/${name}.m" -o "$OBJ/${name}.o"
+  VENDOR_OBJS+=("$OBJ/${name}.o")
+done
+
+echo "=== Linking arm64 Mach-O via Apple ld ==="
+"$CLANG" \
+  -target arm64-apple-ios15.0 \
+  -isysroot "$SDK" \
+  -Wl,-dead_strip \
+  "${APP_OBJS[@]}" "${VENDOR_OBJS[@]}" \
+  -framework UIKit -framework Foundation -framework CoreTelephony -framework Security \
+  -lsqlite3 -lobjc -lSystem \
+  -o "$APP/${APP_EXE}"
+
+chmod 0755 "$APP/${APP_EXE}"
+
+python3 - "$SRC/CBN5GTool/Info.plist" "$APP/Info.plist" "$APP_EXE" "$APP_ID" "$APP_VERSION" "$APP_BUILD" "$SDK_VER" <<'PY'
+import plistlib, sys
+src, dst, exe, bid, ver, bld, sdk_ver = sys.argv[1:8]
+with open(src, "rb") as fp:
+    d = plistlib.load(fp)
+d["CFBundleExecutable"] = exe
+d["CFBundleIdentifier"] = bid
+d["CFBundleShortVersionString"] = ver
+d["CFBundleVersion"] = bld
+d["MinimumOSVersion"] = "15.0"
+d["DTPlatformName"] = "iphoneos"
+d["DTPlatformVersion"] = sdk_ver
+d["DTSDKName"] = f"iphoneos{sdk_ver}"
+with open(dst, "wb") as fp:
+    plistlib.dump(d, fp, fmt=plistlib.FMT_XML)
+PY
+
+printf "APPL????" > "$APP/PkgInfo"
+
+python3 - "$SRC/Resources" "$SRC" "$APP" <<'PY'
+import os, shutil, sys
+res_src, repo_src, app = sys.argv[1:4]
+copied = []
+for f in sorted(os.listdir(res_src)):
+    if f.endswith((".plist", ".der.pri", ".jpg", ".png")):
+        shutil.copy2(os.path.join(res_src, f), os.path.join(app, f))
+        copied.append(f)
+for f in ("LICENSE", "NOTICE.txt", "STATEMENT.md"):
+    shutil.copy2(os.path.join(repo_src, f), os.path.join(app, f))
+    copied.append(f)
+print(f"Copied resources and legal notices: {len(copied)}")
+PY
+
+IPA_NAME="Operator5GA_${APP_VERSION}_b${APP_BUILD}_sdk${SDK_VER}_unsigned.ipa"
+IPA_OUT="$BUILD/$IPA_NAME"
+
+IPA_SHA256="$(python3 - "$OUT" "$IPA_OUT" "$APP_EXE" <<'PY'
+import hashlib, os, sys, zipfile
+out_dir, out_ipa, exe_name = sys.argv[1:4]
+with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED) as zf:
+    for root, dirs, files in os.walk(os.path.join(out_dir, "Payload")):
+        dirs.sort()
+        for f in sorted(files):
+            full = os.path.join(root, f)
+            arc = os.path.relpath(full, out_dir).replace(os.sep, "/")
+            zi = zipfile.ZipInfo.from_file(full, arc)
+            zi.create_system = 3
+            zi.external_attr = (0o755 if f == exe_name else 0o644) << 16
+            with open(full, "rb") as fp:
+                zf.writestr(zi, fp.read(), compress_type=zipfile.ZIP_DEFLATED)
+with open(out_ipa, "rb") as fp:
+    data = fp.read()
+print(hashlib.sha256(data).hexdigest())
+PY
+)"
+
+IPA_SIZE="$(wc -c < "$IPA_OUT" | tr -d ' ')"
+
+echo "=== Verifying Mach-O, bundle, permissions, and unsigned status ==="
+otool -l "$APP/${APP_EXE}" | grep -A 3 "LC_BUILD_VERSION" || true
+python3 - "$APP" "$IPA_OUT" "$APP_EXE" "$APP_ID" "$APP_VERSION" "$APP_BUILD" <<'PY'
+import os, plistlib, struct, sys, zipfile
+app, ipa_path, exe_name, expected_id, expected_ver, expected_bld = sys.argv[1:7]
+
+with open(os.path.join(app, exe_name), "rb") as fp:
+    b = fp.read()
+magic, cputype, cpusub, ftype, ncmds = struct.unpack("<IIIII", b[:20])
+print(f"Mach-O: magic={hex(magic)} cputype={hex(cputype)} cpusub={cpusub} filetype={ftype} ncmds={ncmds} size={len(b)}")
+assert magic == 0xfeedfacf and cputype == 0x100000c and ftype == 2
+
+with open(os.path.join(app, "Info.plist"), "rb") as fp:
+    pl = plistlib.load(fp)
+print(f"Info.plist: id={pl.get('CFBundleIdentifier')} version={pl.get('CFBundleShortVersionString')} build={pl.get('CFBundleVersion')} sdk={pl.get('DTSDKName')}")
+assert pl.get("CFBundleIdentifier") == expected_id
+assert str(pl.get("CFBundleShortVersionString")) == expected_ver
+assert str(pl.get("CFBundleVersion")) == expected_bld
+assert pl.get("UILaunchScreen") and pl.get("UILaunchImages")
+
+with zipfile.ZipFile(ipa_path, "r") as zf:
+    names = zf.namelist()
+    exe_arc = f"Payload/{exe_name}.app/{exe_name}"
+    assert exe_arc in names
+    exe_mode = (zf.getinfo(exe_arc).external_attr >> 16) & 0o777
+    assert exe_mode == 0o755
+    forbidden = [n for n in names if "_CodeSignature" in n or n.endswith((".mobileprovision", ".pem", ".p12", ".key"))]
+    assert not forbidden, f"Unexpected signing files: {forbidden}"
+    print(f"IPA verified: {len(names)} entries, {exe_arc} mode={oct(exe_mode)}, unsigned=true")
+PY
+
+echo "=== Build succeeded ==="
+echo "IPA:    $IPA_OUT"
+echo "Size:   $IPA_SIZE bytes"
+echo "SHA256: $IPA_SHA256"
+
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  {
+    echo "ipa_name=$IPA_NAME"
+    echo "ipa_path=$IPA_OUT"
+    echo "ipa_size=$IPA_SIZE"
+    echo "ipa_sha256=$IPA_SHA256"
+    echo "app_version=$APP_VERSION"
+    echo "app_build=$APP_BUILD"
+    echo "sdk_version=$SDK_VER"
+  } >> "$GITHUB_OUTPUT"
+fi
