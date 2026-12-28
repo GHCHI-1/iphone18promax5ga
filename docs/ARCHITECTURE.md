@@ -63,7 +63,7 @@ flowchart TD
   - 手动备份：`Documents/SafeBackups/manual_<yyyyMMdd_HHmmss>_<4hex>/`（`safe_manual_v1` 格式，完整记录 `dirs`/`links`/`overlays`/`extra_files` 与 SHA-256，兼容旧版 `dirs: {}` 手动备份）。
   - 自动快照：`Documents/CBN5GA_Standalone_v6/`（`original_baseline`、`install_*`、`pre_restore_*`）。
 - **核心 API**（`StandaloneEngine.h`）：
-  - `backupCardSummary`、`listAllBackups`、`createManualBackupWithNote:error:`、`verifyBackupAtPath:`、`restoreFromBackupPath:error:`、`restoreOfficialCleanFallbackForCarrierType:slot:error:`、`deleteBackupAtPath:error:`、`exportBackupAtPath:error:`、`importBackupFromURL:error:`。
+  - `backupCardSummary`、`listAllBackups`、`createManualBackupWithNote:error:`、`verifyBackupAtPath:`、`verifyBundledAssets`、`restoreFromBackupPath:error:`、`restoreOfficialCleanFallbackForCarrierType:slot:error:`、`deepResetCarrierForType:slot:error:`、`cleanupOldAutoBackupsKeepRecent:error:`、`deleteBackupAtPath:error:`、`exportBackupAtPath:error:`、`importBackupFromURL:error:`。
 - **可移植导出格式（`cbn5ga_backup_bundle_v1`）**：
   - 单文件 `<name>.cbnbackup.json`，包含 `format`、`exported_at`、`name`、`manifest` 与 base64 编码的 `files_b64`。
   - 导入限制：`<= 32 MB`、严格校验 `dirs`/`links`/`overlays`/`extra_files` 位于 `/private/var/mobile/Library/Carrier Bundles` 内、单段文件名、落盘后 SHA-256 复验。
@@ -71,8 +71,8 @@ flowchart TD
 - **安全保护与版本标注**：所有快照记录 `app_version`（无版本旧基线标注 `旧版基线(可能已被旧版改动)`）；主页卡片走轻量 `backupCardSummary` 避免主线程递归遍历目录；恢复前自动先保存 `pre_restore_*` 回滚安全点；`original_baseline` 禁止删除。
 
 ## 5. UI 与调试
-- `ViewController`：双卡卡片（状态行显示 `独立5G已开` / `VoNR已开`）+ `安全备份与恢复` 整卡入口 + `问题指南` 整卡入口 + 主页 `支付宝 / 微信` 赞赏卡 + `运行日志 / 体检` + 底部作者与「开源协议与版权声明」入口。
-- `BackupManagerViewController`：`UITableViewStyleInsetGrouped`，支持新建备注备份、导入 `.cbnbackup.json`、官方纯净底稿（兜底）、完整性校验、完整恢复、导出分享、删除；操作期间禁用 `interactivePopGestureRecognizer`。
-- `LogsViewController`：实时查看 `engine_log.txt` / `deep_diag_latest.txt` / `boot_trace*.log` / `exception_last.txt`，右上角支持 `.txt` 分享；一键生成明文深度体检报告（含 27 项内置官方素材完整性自检与备份清单摘要）。
+- `ViewController`：双卡卡片（状态副行直显 `74.0.2 · 独立5G · VoNR · 已锁` 或异常警告）+ `安全备份与恢复` 整卡入口 + `问题指南` 整卡入口 + 主页 `支付宝 / 微信` 赞赏卡 + `运行日志 / 体检` + 底部作者与「开源协议与版权声明」入口；启动后台执行一次 `verifyBundledAssets` 并缓存进程级授权以减负定时轮询。
+- `BackupManagerViewController`：`UITableViewStyleInsetGrouped`，支持新建备注备份、导入 `.cbnbackup.json`、官方纯净底稿（常规还原 / 强力重置）、清理旧自动快照（保留基线/手动/最近 3 份自动）、完整性校验、完整恢复、导出分享、删除；操作期间禁用 `interactivePopGestureRecognizer`。
+- `LogsViewController`：实时查看 `engine_log.txt` / `deep_diag_latest.txt` / `boot_trace*.log` / `exception_last.txt`，右上角支持 `.txt` 分享；底部提供 `刷新 / 复制 / 体检 / 自检`。
 - **USB 诊断通道**：前台轮询 `Documents/task.json` → 输出 `Documents/result.json`（无需联网，支持 `pymobiledevice3` house_arrest 拉取）。
 - **Info.plist**：`UIFileSharingEnabled = true`、`LSSupportsOpeningDocumentsInPlace = true`，可在「文件」App 直接访问导出包与日志。
