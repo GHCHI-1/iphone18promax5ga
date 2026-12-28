@@ -2,18 +2,25 @@
 
 美版 iPhone 18 Pro Max 运营商 5G / 5GA 参数配置工具。
 
-> **说明**：旧版 `v1.3.4～v1.3.9` 已全部弃用；当前 **v1.4.0 (build 14)** 是基于稳定基线 `v1.3.3` 重新梳理与精简修复后的正式版本。
+> **说明**：旧版 `v1.3.4～v1.3.9` 已全部弃用；当前最新源码为 **v1.4.1 (build 15)**（基于 `v1.4.0` 恢复 VoNR 开关并兼容 `74.0`）。
 
 - **已实测**：中国移动（46000，n41 频段跑出 5GA）、中国广电（46015）5GA 正常激活与驻留。
 - **适配备用（未经真机插卡实测）**：中国联通、中国电信按相同原理完成官方参数适配，不保证所有环境可用。
 - **适用前提**：美版**有锁**机器仍需配合原有可用的卡贴/解锁环境，**本工具不破解运营商网络锁**。
 
 ## 未签名安装包下载
-- **v1.4.0 (build 14)（推荐，纯未签名）**：
+- **v1.4.1 (build 15)（最新修复，纯未签名）**：
+  - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)（下载 Artifact `Operator5GA_1.4.1_b15_unsigned.ipa`）
+- **v1.4.0 (build 14)（已发布 Release，纯未签名）**：
   - Release 页面：[运营商5GA助手 v1.4.0 (build 14)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0)
   - 浏览器直链：[Operator5GA_1.4.0_b14_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.0_b14_unsigned.ipa)（`531,173` 字节，SHA-256：`7053c7db55a9f114941bfbfa280a74c130e551f84ea70d2eb1c8cbf73b50458b`）
-  - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
 - 历史稳定版备用：[Operator5GA_1.3.3_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/raw/refs/heads/main/packages/Operator5GA_1.3.3_unsigned.ipa)
+
+### v1.4.1 (build 15) 更新说明
+- **恢复四家「独立 5G 语音（VoNR）」开关**：同步开启 `ShowVoNRSwitch = YES` 与 `SupportsVoNR = YES`，卡片副行提示 `VoNR已开` / `VoNR隐藏`（通话异常时可手动关闭回退 VoLTE 排查）。
+- **兼容 iOS 27.3.1 的 `74.0` Overlay**：移动/联通/电信必写列表扩为 `73.0 / 74.0 / 74.0.2`，手动 PLMN 软链若原指 `74.0` 则保留该后缀。
+- **补全防回写锁真实日志**：`SA_ApplyDirMode` 保存真实 `chflags` `errno`，将 4/5 个工作目录的 `0555`、`uchg` 状态及警告原因写入 `engine_log.txt`。
+- **完善问题指南**：补充双卡 DSDS 通话 30 秒无服务、提示无法上网、开启「允许切换蜂窝数据」与 VoNR 回退排查指引。
 
 ### v1.4.0 (build 14) 更新说明
 旧版 `1.3.4～1.3.9` 已全部弃用，本版基于 `1.3.3` 干净重做，建议直接覆盖升级（同包名，备份不丢）：

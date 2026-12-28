@@ -6,7 +6,7 @@
 ## 1. 项目概览
 - **目标**：美版 iPhone 18 Pro Max（X80 基带）运营商 5G / 5GA 参数配置工具，纯本地运行、无联网上报，GPL-3.0-or-later。
 - **技术栈**：Objective-C（ARC，iOS 15.0+）+ `Vendor/WQAccess`（hotd0g / worse_query）。
-- **当前版本**：`1.4.0 (build 14)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
+- **当前版本**：`1.4.1 (build 15)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
 - **Bundle ID**：`com.cbn5g.helper.orbitb7636514`，显示名：`运营商5GA助手`。
 
 ## 2. 目录速览
@@ -23,7 +23,7 @@
 ## 3. 绝对红线（NEVER）
 1. **绝不修改 27 项 SHA-256 锁定的苹果签名原件**：`*_bundle_*.plist`、`*_pri.der.pri`、`cbn_official_6162.der.pri`、`*_sig_*.plist`。变更会导致签名校验失败与安装中止。
 2. **绝不在自动模式硬编码 `cmcc` / `unicom` / `cbn` 的 `IMSConfig.SIM.CarrierDomain`**：官方 `CMCC_cn.ipcc`、`Unicom_cn.ipcc`、`CBN_cn.ipcc` 均无 `IMSConfig.SIM`；写死 `mnc000`/`mnc001` 会导致非 `46000`/`46001` 号码能上网但打不了电话。仅官方 `ChinaTelecom_USIM_cn.ipcc` 原生含 `mnc011`。
-3. **四家 Overlay 底稿与写入逻辑必须保持独立 5G 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（兼容 `73.0` 与 `74.0.2`）。
+3. **四家 Overlay 底稿与写入逻辑必须保持独立 5G / VoNR 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`ShowVoNRSwitch = YES`、`SupportsVoNR = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（覆盖 `73.0`、`74.0` 与 `74.0.2`）。
 4. **路径前缀比较必须走 `SA_NormalizePrivateVar`**：iOS 上 `stringByStandardizingPath` 会剥离 `/private` 前缀，直接比对 `@"/private/var/mobile/..."` 会静默误判。
 5. **双卡同运营商共享 Overlay 禁止被 `otherRefs` 跳过写入**：仅对异网副卡做隔离保护；双移动/双联通/双电信必须同步更新共享的 `73.0` / `74.0.2` 文件。
 6. **备份与恢复红线**：恢复前必须预校验全部引用文件 SHA-256，并在写入前自动保存 `pre_restore_*` 安全点；`original_baseline` 不可删除；`importBackupFromURL:` 必须校验 `dirs`/`links`/`overlays`/`extra_files` 全路径不越界且文件名为单段；必须保持旧版 `safe_manual_v1`（`dirs: {}`）兼容。

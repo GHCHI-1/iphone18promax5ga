@@ -2,6 +2,17 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.4.1] (build 15) - 2026-12-28
+
+针对 `v1.4.0` 发布后的用户反馈做的精准修复与诊断增强。
+
+### 修复
+- **恢复「独立 5G 语音（VoNR）」开关**：四家运营商 Overlay 底稿及广电/移动/联通/电信安装逻辑统一显式写入 `ShowVoNRSwitch = YES`、`SupportsVoNR = YES`；卡片副行同步提示 `VoNR已开` / `VoNR隐藏`（方便电信/联通通话异常用户手动关闭 VoNR 测试回退 VoLTE）。
+- **覆盖 iOS `27.3.1` 的 `74.0` Overlay 文件**：`installOtherCarrierForSlot:` 必写清单由 `73.0 / 74.0.2` 扩展为 **`73.0 / 74.0 / 74.0.2`**；手动 PLMN 软链若原指 `74.0.plist` 则保留 `74.0` 后缀。
+- **补全 `0555 + uchg` 防回写锁真实日志**：`SA_ApplyDirMode` 保存真实的 `chflags` `errno`（`e1`），不再被随后的 `SA_Lstat` 覆盖；移动/联通/电信与广电安装完成时均在 `engine_log.txt` 打印每个目录的 `mode`、`uchg` 状态与警告原因（仅在 `ok`/`writeOK` 时执行加锁）。
+- **完善问题指南**：新增第 7 条「双卡 DSDS 通话无服务 / 30 秒无服务 / 提示无法上网 / 允许切换蜂窝数据与 VoNR 回退排查」。
+- **门禁升级**：`scripts/verify_repo.py` 新增 `ShowVoNRSwitch` / `SupportsVoNR` 与 `74.0` 覆盖断言。
+
 ## [1.4.0] (build 14) - 2026-12-27
 
 基于稳定基线 `v1.3.3` 重新梳理与修复；此前 `v1.3.4～v1.3.9` 因稳定性与目录解锁回退问题已全部弃用。

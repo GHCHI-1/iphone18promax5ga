@@ -31,12 +31,12 @@ flowchart TD
 
 **统一策略（v1.4.0+）**：
 - 四家 PRI 版本均为 `6.2.162`（`overrides_V53_V54_V57.der.pri`），27 项官方签名原件在 `StandaloneEngine.m` 内以 SHA-256 强校验。
-- 写入 Overlay（`73.0` 与 `74.0.2`）时统一强制开启：
+- 写入 Overlay（`73.0`、`74.0` 与 `74.0.2`）时统一强制开启：
   - `Show5GStandaloneSwitch = YES`（控制设置里「独立 5G」开关可见）
   - `Enable5GStandaloneByDefault = YES`（默认启用 SA）
+  - `ShowVoNRSwitch = YES`、`SupportsVoNR = YES`（控制设置里「独立 5G 语音（VoNR）」开关可见，便于通话异常时手动回退 VoLTE 排查）
   - `DataIndicatorOverrideForNRMmwave = 'NRCA'`（保留 5GA 标识）
-- `ShowVoNRSwitch` 保持官方原值（`False`，底层 `SupportsVoNR = True`）。
-- 仅在用户于「更改 → PLMN 归属域」手动指定具体 PLMN 时，才覆写 `IMSConfig.SIM.CarrierDomain`、补充 `SupportedSIMs` 并调整本卡 Overlay 软链；默认「自动」模式下 `cmcc` 与 `unicom` 均不硬编码 `CarrierDomain`。
+- 电信官方 `mnc011` 与联通官方 `apns` 保持原生不盲改；仅在用户于「更改 → PLMN 归属域」手动指定具体 PLMN 时，才覆写 `IMSConfig.SIM.CarrierDomain`、补充 `SupportedSIMs` 并调整本卡 Overlay 软链（若当前软链已指向 `74.0.plist` 则优先保留 `74.0` 后缀）；默认「自动」模式下 `cmcc` 与 `unicom` 均不硬编码 `CarrierDomain`。
 
 ## 3. 安装与恢复路径
 1. **广电（`installForSlot:carrierType:error:`）**：
@@ -47,10 +47,10 @@ flowchart TD
    - 锁 4 个工作目录（`BundleLinks`、`Library`、`Preferences`、`Overlay`）为 `0555 + uchg`。
 2. **移动 / 联通 / 电信（`installOtherCarrierForSlot:carrierType:error:`）**：
    - 先计算 `mccList` 与 `otherRefs`（**异网隔离保护、双卡同运营商放行共享 Overlay**）。
-   - 经 `SA_NormalizePrivateVar` 归一化后收集本运营商所有 `73.0` / `74.0.2` 目标。
+   - 经 `SA_NormalizePrivateVar` 归一化后收集本运营商所有 `73.0` / `74.0` / `74.0.2` 目标（覆盖 iOS `27.3.1` 的 `74.0` 命名）。
    - 写入本运营商专属 PRI 载体目录（7 或 9 件套，SHA-256 校验）。
-   - 以纯净官方 `*_official_742_clean.plist` + `DerPri*` + 强制 SA 开关统一写入，并逐键读回校验。
-   - 若 `CarrierXBundle.bundle` 被误指向自建 PRI 目录，自动归位至系统原生 bundle；锁 5 个目录（含 `QPE`）为 `0555 + uchg`。
+   - 以纯净官方 `*_official_742_clean.plist` + `DerPri*` + 强制 SA/VoNR 开关统一写入，并逐键读回校验。
+   - 若 `CarrierXBundle.bundle` 被误指向自建 PRI 目录，自动归位至系统原生 bundle；锁 5 个目录（含 `QPE`）为 `0555 + uchg` 并把 `mode`/`uchg` 及失败 `errno` 直接写入 `engine_log.txt`。
 3. **单卡隔离恢复（`restoreForSlot:carrierType:error:`）**：
    - 合并历史快照中属于本卡/本运营商的最早记录至临时目录，校验后复用 `restoreFromSnapshotDirUnlocked:` 还原。
    - 双卡同运营商共享 Overlay 时保留共享文件并打日志提醒，整机还原走 `SafeBackups`。

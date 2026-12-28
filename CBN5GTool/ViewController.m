@@ -822,7 +822,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    CBNTraceLog(@"ViewController v1.4.0 (build 14) UI viewDidLoad enter");
+    CBNTraceLog(@"ViewController v1.4.1 (build 15) UI viewDidLoad enter");
     self.title = @"5GA 助手";
     self.view.backgroundColor = CBNBg();
     self.view.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
@@ -1078,7 +1078,7 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     [bLogs addTarget:self action:@selector(onOpenLogs) forControlEvents:UIControlEventTouchUpInside];
     [_rootStack addArrangedSubview:bLogs];
 
-    UILabel *ver = MKLabel(@"v1.4.0 (build 14) · 四家独立5G开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
+    UILabel *ver = MKLabel(@"v1.4.1 (build 15) · 独立5G/VoNR开关 · 安全备份管理", 12, UIFontWeightRegular, [UIColor colorWithWhite:0.62 alpha:1]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
 }
@@ -1268,6 +1268,10 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
     if (ready && st[@"sa_switch_on"] != nil) {
         if (sub.length) [sub appendString:@" · "];
         [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G已开" : @"⚠️ 独立5G隐藏，点开启")];
+    }
+    if (ready && st[@"vonr_on"] != nil) {
+        if (sub.length) [sub appendString:@" · "];
+        [sub appendString:([st[@"vonr_on"] boolValue] ? @"VoNR已开" : @"VoNR隐藏")];
     }
     if (!simMc.length && !ready) {
         if (sub.length) [sub appendString:@" · "];
@@ -1666,16 +1670,20 @@ static UIButton *MKBtn(NSString *title, UIColor *bg, UIColor *fg, CGFloat radius
         "• 原理：上网和打电话是两套通道。打电话需要先注册到运营商的 IMS 语音核心网，IMS 归属域与 PLMN（如联通 46001/46009、移动 46000/46002/46008）绑定。若写入的 IMS 归属域与你 SIM 卡真实归属不一致，就会出现能上网但打不了电话。\n"
         "• 解决办法：新版「自动」模式已对齐官方原生配置，移除了移动（mnc000）和联通（mnc001）的硬编码 CarrierDomain，请先更新后点「开启 5G/5GA」重新写入并关机重启。若仍打不了，点本卡右上角「更改」→「PLMN 归属域」手动切换具体 PLMN（如联通 46001/46009，移动 46000/46002/46004/46007/46008），写入后【关机重启】测试通话。\n"
         "• 也请确认：该号码本身已开通 VoLTE 高清通话业务，卡贴解锁处于正常状态。\n\n"
-        "## 6. 四家运营商方案、独立 5G 开关与安全备份说明\n"
-        "• 移动 / 联通 / 电信 / 广电：四家均已显式打开「独立 5G（SA）」开关（Show5GStandaloneSwitch = YES、Enable5GStandaloneByDefault = YES）并保留 5GA（NRCA）标识；广电官方底稿已补齐完整 IMSConfig 参数。\n"
-        "• 移动 / 联通 / 电信：使用各运营商官方 74.0.2 完整参数（保留官方 IMS 信令参数），写入官方配套 PRI，73.0 与 74.0.2 保持一致，并保持原生运营商包软链指向。\n"
+        "## 6. 四家运营商方案、独立 5G/VoNR 开关与安全备份说明\n"
+        "• 移动 / 联通 / 电信 / 广电：四家均已显式打开「独立 5G（SA）」和「独立 5G 语音（VoNR）」开关（Show5GStandaloneSwitch = YES、Enable5GStandaloneByDefault = YES、ShowVoNRSwitch = YES、SupportsVoNR = YES）并保留 5GA（NRCA）标识；广电官方底稿已补齐完整 IMSConfig 参数。\n"
+        "• 移动 / 联通 / 电信：使用各运营商官方 74.0.2 完整参数（保留官方 IMS 信令参数），写入官方配套 PRI，同步统一 73.0 / 74.0 / 74.0.2（兼容 iOS 27.3.1 的 74.0 文件命名），并保持原生运营商包软链指向。\n"
         "• 新安全备份管理：主页点「安全备份与恢复」可一键创建含双卡软链、全部 Overlay 与四家 PRI 素材的手动快照（带 SHA-256 校验），支持列表查看、校验、导出/导入 .cbnbackup.json 与整机恢复；每次恢复前会自动保存 pre_restore_* 安全点，original_baseline 受保护不可删除，且兼容旧版 safe_manual_v1 备份。\n"
         "• 卡片「恢复配置」则只还原当前这一张卡的软链与配置文件，不会把另一张卡的配置内容回滚掉（公共目录写入权限会恢复原生状态）。\n\n"
-        "## 7. 卡贴菜单改不动配置？\n"
+        "## 7. 双卡打电话时另一张卡无服务 / 30 秒变无服务 / 提示无法上网？\n"
+        "• iPhone 是双卡双待单通（DSDS），并非双通：一张卡通话占住射频时，另一张卡没信号或约 20～30 秒后变「无服务」属正常硬件机制，挂断后几秒内会自动恢复。\n"
+        "• 请务必开启「设置 → 蜂窝网络 → 蜂窝数据 → 允许切换蜂窝数据」，否则非数据卡通话时两边都会断网，起呼瞬间也更容易弹出「无法上网」提示。\n"
+        "• 若电信/联通通话时无法上网，或挂断后另一张卡长期无服务：可在对应卡「语音与数据」里先关闭刚恢复显示的「独立 5G 语音（VoNR）」开关回退到 VoLTE 测试（仍保留 5G/5GA 上网）。\n\n"
+        "## 8. 卡贴菜单改不动配置？\n"
         "开启后会开启目录防回写锁（防止系统 OTA 把 5GA 刷掉）。如果要用卡贴菜单切运营商或重新解锁，先在本 App 对那张卡点「恢复配置」，再进卡贴菜单操作。\n\n"
-        "## 8. 签名到期了，5GA 会失效吗？\n"
+        "## 9. 签名到期了，5GA 会失效吗？\n"
         "不会。配置已经写进手机系统运营商目录，App 过期打不开也不影响 5G/5GA。只有想重新写入或恢复时，才需要用新签名重新安装（同包名覆盖安装，原备份不丢）。\n\n"
-        "## 9. 怎么用数据线连电脑把日志发给作者？\n"
+        "## 10. 怎么用数据线连电脑把日志发给作者？\n"
         "1. 数据线连接手机与电脑，手机上点「信任此电脑」。\n"
         "2. 把本 App 打开放在前台（屏幕保持点亮，不要切后台）。App 会把每一步写入日志实时写入 engine_log.txt，并响应电脑发来的诊断指令。\n"
         "3. 告诉作者「已插上线」，作者可直接读取日志与快照文件。\n"

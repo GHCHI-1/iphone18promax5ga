@@ -76,6 +76,8 @@ def check_carrier_invariants() -> None:
             d = plistlib.load(fp)
         assert d.get("Show5GStandaloneSwitch") is True, f"{fn}: Show5GStandaloneSwitch != True"
         assert d.get("Enable5GStandaloneByDefault") is True, f"{fn}: Enable5GStandaloneByDefault != True"
+        assert d.get("ShowVoNRSwitch") is True, f"{fn}: ShowVoNRSwitch != True"
+        assert d.get("SupportsVoNR") is True, f"{fn}: SupportsVoNR != True"
         assert d.get("DataIndicatorOverrideForNRMmwave") == "NRCA", f"{fn}: NRCA != 'NRCA'"
         got_sim = (d.get("IMSConfig", {}).get("SIM") or {}).get("CarrierDomain")
         assert got_sim == exp_sim, f"{fn}: IMSConfig.SIM.CarrierDomain={got_sim!r}, expected {exp_sim!r}"
@@ -85,7 +87,7 @@ def check_carrier_invariants() -> None:
     ims_keys = set(cbn.get("IMSConfig", {}).keys())
     required_cbn_ims = {"ConferenceCalling", "Media", "SMS", "Signaling", "Voice", "XCAP"}
     assert required_cbn_ims.issubset(ims_keys), f"cbn_official_base.plist missing IMSConfig keys: {required_cbn_ims - ims_keys}"
-    print(f"[OK] Verified 8 overlay bases (SA=True, NRCA=NRCA, IMSConfig.SIM exact, CBN IMSConfig complete)")
+    print("[OK] Verified 8 overlay bases (SA=True, VoNR=True, NRCA=NRCA, IMSConfig.SIM exact, CBN IMSConfig complete)")
 
 
 def check_objc_and_sha_pins() -> None:
@@ -118,6 +120,7 @@ def check_objc_and_sha_pins() -> None:
 
     norm_defs = re.findall(r"^static NSString \*SA_NormalizePrivateVar\(", eng, re.M)
     assert len(norm_defs) == 1, f"Expected 1 SA_NormalizePrivateVar definition, found {len(norm_defs)}"
+    assert '@[@"73.0", @"74.0", @"74.0.2"]' in eng, "Expected ensured overlay list to cover 73.0, 74.0, and 74.0.2"
 
     assert "ws->" not in vc, "Unsafe weak-self ivar dereference (ws->) found in ViewController.m"
     assert not re.search(r"@available\b|__builtin_available\b", eng + "\n" + vc), (

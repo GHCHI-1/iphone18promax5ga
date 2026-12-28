@@ -424,13 +424,21 @@ static BOOL SA_ApplyDirMode(NSString *dir, mode_t mode, BOOL setImmutable, NSStr
     }
     if (setImmutable) {
         unsigned int f = SA_Lstat(dir, &st) ? st.st_flags : 0;
+        int e1 = 0;
         if (chflags(dir.fileSystemRepresentation, f | UF_IMMUT) != 0) {
+            e1 = errno;
             wq_grant(dir);
-            chflags(dir.fileSystemRepresentation, f | UF_IMMUT);
+            if (chflags(dir.fileSystemRepresentation, f | UF_IMMUT) != 0) {
+                e1 = errno;
+            }
         }
-        // 读取确认 uchg 状态（记录日志，不硬中止）
+        // 读取确认 uchg 状态（记录诊断信息到 errOut，不硬中止安装）
         if (SA_Lstat(dir, &st) && (st.st_flags & UF_IMMUT) == 0) {
-            NSLog(@"[5GA] warning: chflags UF_IMMUT not set on %@", dir);
+            NSString *msg = e1
+                ? [NSString stringWithFormat:@"uchg 未置位（%@，flags=0x%x）", SA_ErrStr(e1), (unsigned int)st.st_flags]
+                : [NSString stringWithFormat:@"uchg 未置位（flags=0x%x）", (unsigned int)st.st_flags];
+            NSLog(@"[5GA] warning: %@ on %@", msg, dir);
+            if (errOut) *errOut = msg;
         }
     }
     return YES;
@@ -1880,6 +1888,8 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
                 md[@"DerPriFileName"] = kTargetPRIRelPath;
                 md[@"Show5GStandaloneSwitch"] = @YES;
                 md[@"Enable5GStandaloneByDefault"] = @YES;
+                md[@"ShowVoNRSwitch"] = @YES;
+                md[@"SupportsVoNR"] = @YES;
                 if (![md[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)md[@"DataIndicatorOverrideForNRMmwave"] length]) {
                     md[@"DataIndicatorOverrideForNRMmwave"] = @"NRCA";
                 }
@@ -1896,16 +1906,18 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
             }
         }
 
-        // C. 广电写入 DerPri 两键 + 显式开启独立 5G 开关（Show5GStandaloneSwitch / Enable5GStandaloneByDefault），其余原参数保持原值
+        // C. 广电写入 DerPri 两键 + 显式开启独立 5G 与独立 5G 语音（VoNR）开关，其余原参数保持原值
         if (writeOK) {
-            [self log:@"开始覆写广电 Overlay 参数（写入 DerPri 两键并开启 Show5GStandaloneSwitch / Enable5GStandaloneByDefault，其余键保持原值）："];
+            [self log:@"开始覆写广电 Overlay 参数（写入 DerPri 两键并开启独立 5G / VoNR 开关，其余键保持原值）："];
             for (NSString *tp in targets) {
                 NSDictionary *curOv = [NSDictionary dictionaryWithContentsOfFile:tp];
                 NSMutableDictionary *fieldsCBN = [@{
                     @"DerPriFileVersion": kTargetPRIVersion,
                     @"DerPriFileName": kTargetPRIRelPath,
                     @"Show5GStandaloneSwitch": @YES,
-                    @"Enable5GStandaloneByDefault": @YES
+                    @"Enable5GStandaloneByDefault": @YES,
+                    @"ShowVoNRSwitch": @YES,
+                    @"SupportsVoNR": @YES
                 } mutableCopy];
                 if ([curOv isKindOfClass:[NSDictionary class]] &&
                     (![curOv[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)curOv[@"DataIndicatorOverrideForNRMmwave"] length])) {
@@ -1918,7 +1930,7 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
                     writeErr = eIn;
                     break;
                 }
-                [self log:@"  ✅ 广电参数已写入并校验通过：%@（Show5GStandaloneSwitch=1，Enable5GStandaloneByDefault=1）", tp.lastPathComponent];
+                [self log:@"  ✅ 广电参数已写入并校验通过：%@（SA开关=1，SA默认=1，VoNR开关=1）", tp.lastPathComponent];
             }
         }
 
@@ -1963,13 +1975,18 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
         }
     }
 
-    [self reportProgress:4 total:5 title:@"⑤ 保持目录防回写锁"];
-    [self log:@"正在确认 4 个工作目录的 0555 防回写锁状态…"];
-    for (NSString *d in @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir]) {
-        SA_ApplyDirMode(d, 0555, YES, nil);
-        struct stat stD;
-        if (SA_Lstat(d, &stD)) {
-            [self log:@"  %@：权限 %o", d.lastPathComponent, stD.st_mode & 07777];
+    if (writeOK) {
+        [self reportProgress:4 total:5 title:@"⑤ 保持目录防回写锁"];
+        [self log:@"正在确认 4 个工作目录的 0555 + uchg 防回写锁状态…"];
+        for (NSString *d in @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir]) {
+            NSString *lockWarn = nil;
+            SA_ApplyDirMode(d, 0555, YES, &lockWarn);
+            struct stat stD;
+            if (SA_Lstat(d, &stD)) {
+                [self log:@"  %@：mode=%04o, uchg=%@%@", d.lastPathComponent, stD.st_mode & 07777,
+                    (stD.st_flags & UF_IMMUT) ? @"有" : @"无",
+                    lockWarn.length ? [NSString stringWithFormat:@"（提示：%@）", lockWarn] : @""];
+            }
         }
     }
 
@@ -2758,7 +2775,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
         @"manual_ts": @(now.timeIntervalSince1970),
         @"manual_created_at": SA_FormatBackupStamp(now, NO),
         @"manual_note": trimmedNote,
-        @"manual_app_version": @"1.4.0 (14)"
+        @"manual_app_version": @"1.4.1 (15)"
     };
 
     if (![self recordSnapshotForDirs:dirs links:links overlays:overlays extraFiles:extraFiles metadata:meta backupDir:destDir]) {
@@ -3119,7 +3136,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     @try {
         NSDictionary *info = [self carrierInfoForSlot:s forcedType:cType];
         NSArray *spec = [self bundledAssetsSpecForCarrierType:cType];
-        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 专属方案（v1.4.0 build 14 · 四家独立5G开关开启版）══", info[@"title"], s];
+        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 专属方案（v1.4.1 build 15 · 独立5G+VoNR开关+74.0全覆盖版）══", info[@"title"], s];
 
         if (![@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] || spec.count == 0) {
             if (error) *error = SA_MakeError([NSString stringWithFormat:@"未找到 %@ 的内置官方参数素材，已安全中止（未做任何改动）。", info[@"title"] ?: @"该运营商"]);
@@ -3212,7 +3229,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             if ([otherRefs containsObject:fp]) continue;
             if (SA_Lstat(fp, &stTmp) && S_ISREG(stTmp.st_mode)) [targetSet addObject:fp];
         }
-        // 额外确保当前 SIM 对应 MCCMNC 与主 MCCMNC 的 73.0 / 74.0.2 都在写入清单内（即使系统尚未生成 74.0.2 也一并写好统一内容），
+        // 额外确保当前 SIM 对应 MCCMNC 与主 MCCMNC 的 73.0 / 74.0 / 74.0.2 都在写入清单内（覆盖 iOS 27.3.1 等使用 74.0 的环境），
         // 且在下方 ovBakSet 之前加入，保证新建文件被写前快照记录为 existed=NO、回滚时精确清理。
         NSString *hwCode = [self detectHardwareCode] ?: @"V64";
         NSMutableSet *mccToEnsure = [NSMutableSet set];
@@ -3220,14 +3237,14 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         NSString *simMc = info[@"simMCCMNC"] ?: @"";
         if ([mccList containsObject:simMc]) [mccToEnsure addObject:simMc];
         for (NSString *m in mccToEnsure) {
-            for (NSString *ver in @[@"73.0", @"74.0.2"]) {
+            for (NSString *ver in @[@"73.0", @"74.0", @"74.0.2"]) {
                 NSString *fp = [kOverlayDir stringByAppendingPathComponent:[NSString stringWithFormat:@"device+carrier+%@+%@+%@.plist", m, hwCode, ver]];
                 if ([otherRefs containsObject:fp]) continue;
                 struct stat stF2;
                 if (!SA_Lstat(fp, &stF2) || S_ISREG(stF2.st_mode)) [targetSet addObject:fp];
             }
         }
-        [self log:@"已收集本运营商 Overlay 目标 %lu 个（73.0/74.0.2 同步统一）：%@",
+        [self log:@"已收集本运营商 Overlay 目标 %lu 个（73.0/74.0/74.0.2 同步统一）：%@",
             (unsigned long)targetSet.count, [targetSet.allObjects componentsJoinedByString:@", "]];
 
         [self reportProgress:1 total:5 title:@"② 保存写入前完整快照（可随时回滚）"];
@@ -3396,9 +3413,11 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
                 }
             }
 
-            // 显式强制开启独立 5G 开关与默认 SA，并确保 5GA (NRCA) 标识存在
+            // 显式强制开启独立 5G 开关、独立 5G 语音（VoNR）开关与默认 SA，并确保 5GA (NRCA) 标识存在
             finalDict[@"Show5GStandaloneSwitch"] = @YES;
             finalDict[@"Enable5GStandaloneByDefault"] = @YES;
+            finalDict[@"ShowVoNRSwitch"] = @YES;
+            finalDict[@"SupportsVoNR"] = @YES;
             if (![finalDict[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)finalDict[@"DataIndicatorOverrideForNRMmwave"] length]) {
                 finalDict[@"DataIndicatorOverrideForNRMmwave"] = @"NRCA";
             }
@@ -3432,10 +3451,10 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
                         ok = NO; failReason = [NSString stringWithFormat:@"写入 %@ 后逐键读回校验不一致", tp.lastPathComponent];
                         break;
                     }
-                    [self log:@"  ✅ 已统一为官方纯净参数并校验通过：%@（共 %lu 键，Show5GStandaloneSwitch=%@，Enable5GStandaloneByDefault=%@，NRCA=%@）",
+                    [self log:@"  ✅ 已统一为官方纯净参数并校验通过：%@（共 %lu 键，SA开关=%@，SA默认=%@，VoNR开关=%@，NRCA=%@）",
                         tp.lastPathComponent, (unsigned long)back.count,
                         back[@"Show5GStandaloneSwitch"] ?: @"(无)", back[@"Enable5GStandaloneByDefault"] ?: @"(无)",
-                        back[@"DataIndicatorOverrideForNRMmwave"] ?: @"(无)"];
+                        back[@"ShowVoNRSwitch"] ?: @"(无)", back[@"DataIndicatorOverrideForNRMmwave"] ?: @"(无)"];
                 }
             }
         }
@@ -3476,9 +3495,14 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             if (ok && plmnManualLink) {
                 NSString *plmn = info[@"mccmnc"] ?: @"";
                 NSString *targetOv = nil;
-                NSString *prefer74 = [kOverlayDir stringByAppendingPathComponent:[NSString stringWithFormat:@"device+carrier+%@+%@+74.0.2.plist", plmn, hw]];
-                if ([ovWriteList containsObject:prefer74]) {
-                    targetOv = prefer74;
+                NSString *prefer740 = [kOverlayDir stringByAppendingPathComponent:[NSString stringWithFormat:@"device+carrier+%@+%@+74.0.plist", plmn, hw]];
+                NSString *prefer742 = [kOverlayDir stringByAppendingPathComponent:[NSString stringWithFormat:@"device+carrier+%@+%@+74.0.2.plist", plmn, hw]];
+                if ([cpCurAbs hasSuffix:@"+74.0.plist"] && [ovWriteList containsObject:prefer740]) {
+                    targetOv = prefer740;
+                } else if ([ovWriteList containsObject:prefer742]) {
+                    targetOv = prefer742;
+                } else if ([ovWriteList containsObject:prefer740]) {
+                    targetOv = prefer740;
                 } else {
                     for (NSString *p in ovWriteList) {
                         if ([p.lastPathComponent hasPrefix:[NSString stringWithFormat:@"device+carrier+%@+", plmn]]) { targetOv = p; break; }
@@ -3512,8 +3536,18 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             }
         }
 
-        for (NSString *d in @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir, kQPEDir]) {
-            SA_ApplyDirMode(d, 0555, YES, nil);
+        if (ok) {
+            [self log:@"正在确认 5 个工作目录的 0555 + uchg 防回写锁状态…"];
+            for (NSString *d in @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir, kQPEDir]) {
+                NSString *lockWarn = nil;
+                SA_ApplyDirMode(d, 0555, YES, &lockWarn);
+                struct stat stD;
+                if (SA_Lstat(d, &stD)) {
+                    [self log:@"  %@：mode=%04o, uchg=%@%@", d.lastPathComponent, stD.st_mode & 07777,
+                        (stD.st_flags & UF_IMMUT) ? @"有" : @"无",
+                        lockWarn.length ? [NSString stringWithFormat:@"（提示：%@）", lockWarn] : @""];
+                }
+            }
         }
 
         NSDictionary *sm = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[snapDir stringByAppendingPathComponent:@"manifest.json"]] options:0 error:nil];
@@ -3542,7 +3576,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         }
 
         [self reportProgress:5 total:5 title:@"✅ 写入完成，请手动关机再开机"];
-        [self log:@"🎉 %@（卡 %@）5G/5GA 配置写入完成！73.0 与 74.0.2 已统一为该运营商官方纯净参数，软链保持原生指向。请【手动关机再开机】生效。", info[@"title"], s];
+        [self log:@"🎉 %@（卡 %@）5G/5GA 配置写入完成！73.0 / 74.0 / 74.0.2 已统一为该运营商官方纯净参数，软链保持原生指向。请【手动关机再开机】生效。", info[@"title"], s];
         return YES;
     } @finally {
         [opLockRef unlock];
@@ -3564,7 +3598,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     uname(&un);
     NSDateFormatter *df = [[NSDateFormatter alloc] init];
     df.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-    [r appendFormat:@"══ 运营商5GA助手 1.4.0 (build 14) 明文深度体检报告 ══\n"];
+    [r appendFormat:@"══ 运营商5GA助手 1.4.1 (build 15) 明文深度体检报告 ══\n"];
     [r appendFormat:@"时间：%@\n设备硬件代号：%s\n系统目录提权：%@\n\n",
         [df stringFromDate:[NSDate date]], un.machine, granted ? @"已申请基础授权（成功）" : @"未提权/基础授权未通过"];
 
