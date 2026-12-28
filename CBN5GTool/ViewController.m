@@ -1359,11 +1359,13 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
     _scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_scrollView];
     [NSLayoutConstraint activateConstraints:@[
-        [_scrollView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_scrollView.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [_scrollView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
         [_scrollView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [_scrollView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
     ]];
+    // 背景光晕视图占用了 subviews[0]，显式绑定滚动视图以便 iOS 15–27 正确联动大标题收起与导航栏材质
+    [self setContentScrollView:_scrollView forEdge:NSDirectionalRectEdgeAll];
 
     _rootStack = [[UIStackView alloc] init];
     _rootStack.axis = UILayoutConstraintAxisVertical;
