@@ -9,18 +9,27 @@
 - **适用前提**：美版**有锁**机器仍需配合原有可用的卡贴/解锁环境，**本工具不破解运营商网络锁**。
 
 ## 未签名安装包下载
-- **v1.4.1 (build 15)（最新修复，纯未签名）**：
-  - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)（下载 Artifact `Operator5GA_1.4.1_b15_unsigned.ipa`）
-- **v1.4.0 (build 14)（已发布 Release，纯未签名）**：
+- **v1.4.1 (build 15)（推荐，纯未签名）**：
+  - Release 页面：[运营商5GA助手 v1.4.1 (build 15)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.1)
+  - 浏览器直链：[Operator5GA_1.4.1_b15_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.1_b15_unsigned.ipa)（`571,157` 字节，SHA-256：`fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16`）
+  - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
+- **v1.4.0 (build 14)（历史 Release，纯未签名）**：
   - Release 页面：[运营商5GA助手 v1.4.0 (build 14)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.0)
-  - 浏览器直链：[Operator5GA_1.4.0_b14_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.0_b14_unsigned.ipa)（`531,173` 字节，SHA-256：`7053c7db55a9f114941bfbfa280a74c130e551f84ea70d2eb1c8cbf73b50458b`）
 - 历史稳定版备用：[Operator5GA_1.3.3_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/raw/refs/heads/main/packages/Operator5GA_1.3.3_unsigned.ipa)
 
 ### v1.4.1 (build 15) 更新说明
-- **恢复四家「独立 5G 语音（VoNR）」开关**：同步开启 `ShowVoNRSwitch = YES` 与 `SupportsVoNR = YES`，卡片副行提示 `VoNR已开` / `VoNR隐藏`（通话异常时可手动关闭回退 VoLTE 排查）。
-- **兼容 iOS 27.3.1 的 `74.0` Overlay**：移动/联通/电信必写列表扩为 `73.0 / 74.0 / 74.0.2`，手动 PLMN 软链若原指 `74.0` 则保留该后缀。
-- **补全防回写锁真实日志**：`SA_ApplyDirMode` 保存真实 `chflags` `errno`，将 4/5 个工作目录的 `0555`、`uchg` 状态及警告原因写入 `engine_log.txt`。
-- **完善问题指南**：补充双卡 DSDS 通话 30 秒无服务、提示无法上网、开启「允许切换蜂窝数据」与 VoNR 回退排查指引。
+- **恢复四家「独立 5G 语音（VoNR）」开关**：移动、联通、电信、广电统一开启 `ShowVoNRSwitch = YES` 与 `SupportsVoNR = YES`；卡片副行提示 `VoNR已开` / `VoNR隐藏`（通话异常时可手动关闭回退 VoLTE）。
+- **兼容 iOS `27.3.1` 的 `74.0` Overlay**：移动/联通/电信必写列表扩为 `73.0 / 74.0 / 74.0.2`，手动 PLMN 软链若原指 `74.0` 则保留该后缀。
+- **补全防回写锁真实日志**：写入成功后将工作目录的 `0555`、`uchg` 状态及真实 `chflags` `errno` 写入 `engine_log.txt`。
+- **体验与细节补全**：新增简洁蓝白 `5GA` 桌面图标、补齐 `zh_CN` 中文本地化、「运行日志」页右上角新增 `.txt` 分享按钮、清理源码编译警告（App 本体零警告）。
+
+#### 常见反馈问题对应处理
+| 反馈问题 | 解决办法 |
+| --- | --- |
+| **「独立 5G 语音」选项消失** | 覆盖装 `v1.4.1` → 重刷对应卡 → 手动关机等 10 秒再开机 |
+| **移动双卡 `74.0.2` 重启变 `74.0`，能上网打不了电话（iOS `27.3.1`）** | 确认「更改 → PLMN 归属域」为「自动」→ 双卡重刷并关机重启；若仍异常，点新版「日志」右上角分享 `engine_log.txt` 和「体检」反馈 |
+| **电信 + 联通通话时另一卡没信号 / 30 秒无服务 / 提示无法上网** | iPhone 为 DSDS 双卡双待单通硬件机制，请开启「设置 → 蜂窝网络 → 蜂窝数据 → **允许切换蜂窝数据**」；挂断几秒后自动恢复属正常 |
+| **电信卡通话时断网 / 信号全空 / 挂断后长期无服务** | ① 确认数据主卡或已开「允许切换蜂窝数据」；② 关掉电信卡「**独立 5G 语音（VoNR）**」回退 VoLTE 测试（保留 5G/5GA）；③ 确认已开通 VoLTE（`46003/46005` 可试切换 PLMN）；④ 仍异常请通过日志页右上角分享反馈 |
 
 ### v1.4.0 (build 14) 更新说明
 旧版 `1.3.4～1.3.9` 已全部弃用，本版基于 `1.3.3` 干净重做，建议直接覆盖升级（同包名，备份不丢）：
@@ -51,13 +60,13 @@
 本工具利用 hotd0g / worse_query 获取系统运营商配置目录的临时访问权限，在**不修改基带固件、不破坏系统签名**的前提下：
 1. 写入匹配基带的官方 **PRI** 文件（6.2.162）及配套官方签名；
 2. 以官方 74.0.2 IPCC（`carrier.plist` 与 `overrides` 递归深度合并）还原纯净配置底稿，完整保留 `IMSConfig.Signaling` 官方 IMS 信令参数；
-3. 将 `73.0` 与 `74.0.2` Overlay 统一写入，并保持原生运营商 Bundle 软链指向；
+3. 将 `73.0`、`74.0` 与 `74.0.2` Overlay 统一写入，并保持原生运营商 Bundle 软链指向；
 4. 开启目录防回写锁，写入完成后持久保存在系统中，App 签名 7 天到期也不影响已生效配置。
 
 许多旧工具（基于 CarrierLab / LockIPCC 思路）虽已能触发部分 5G 参数，但因缺乏完整的国内运营商 IMS 信令参数适配，IMS 注册与 IPv6 承载协商异常，常表现为开关飞行模式闪现一下 5G 后掉回 4G。本工具通过完整官方配置与官方 PRI 对齐大幅改善驻留稳定性。
 
 ## 使用方法
-1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.0_b14_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
+1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.1_b15_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
 2. 打开 App（纯本地运行，无任何联网上报），主页自动识别卡 1 / 卡 2 运营商。
 3. 点击对应卡片 **「开启 5G/5GA」**，工具会在写入前自动备份原配置并显示进度。若出现能上网但打不了电话，可先在右上角「更改」→「PLMN 归属域」切换归属域后再写入。
 4. 写入成功后 **手动关机再开机**（滑动关机，等屏幕全黑约 10 秒后再按电源键开机）。
