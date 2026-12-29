@@ -97,7 +97,7 @@
 3. 将 `73.0`、`74.0` 与 `74.0.2` Overlay 统一写入，并保持原生运营商 Bundle 软链指向；
 4. 开启目录防回写锁，写入完成后持久保存在系统中，App 签名 7 天到期也不影响已生效配置。
 
-许多旧工具（基于 CarrierLab / LockIPCC 思路）虽已能触发部分 5G 参数，但因缺乏完整的国内运营商 IMS 信令参数适配，IMS 注册与 IPv6 承载协商异常，常表现为开关飞行模式闪现一下 5G 后掉回 4G。本工具通过完整官方配置与官方 PRI 对齐大幅改善驻留稳定性。
+许多旧工具（基于 CarrierLab 等思路）虽已能触发部分 5G 参数，但因缺乏完整的国内运营商 IMS 信令参数适配，IMS 注册与 IPv6 承载协商异常，常表现为开关飞行模式闪现一下 5G 后掉回 4G。本工具通过完整官方配置与官方 PRI 对齐大幅改善驻留稳定性。
 
 ## 使用方法
 1. 用你自己的 Apple ID 自签 `Operator5GA_1.4.3_b17_unsigned.ipa`（从 Releases 下载）并安装（证书 7 天有效足够完成写入）。
@@ -131,6 +131,6 @@
   来源：https://github.com/lostfnm/hotd0g
 - **worse_query / WQ Files (WQAccess)** — by Taj C ([@forcequitOS](https://github.com/forcequitOS)), GPL-3.0-or-later  
   来源：https://github.com/forcequitOS/worse_query
-- 运营商 Bundle / Overlay 软链与配置适配思路参考自 **CarrierLab**、**LockIPCC** 等社区开源项目。
+- 运营商 Bundle / Overlay 软链与配置适配思路参考自 **CarrierLab** 等社区开源项目。
 
 作者未授权任何第三方收费代刷或倒卖本工具。二次使用与分发请遵循 GPL-3.0 协议并保留上述原作者署名与许可证。

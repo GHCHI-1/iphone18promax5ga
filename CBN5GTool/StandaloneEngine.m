@@ -467,7 +467,7 @@ static BOOL SA_PrepareDirWritable(NSString *dir, NSMutableArray<NSString *> *cre
     return YES;
 }
 
-// 给目录加锁：先 chmod，后 chflags（与 LockIPCC 顺序完全一致）
+// 给目录加锁：先 chmod，后 chflags
 static BOOL SA_ApplyDirMode(NSString *dir, mode_t mode, BOOL setImmutable, NSString **errOut) {
     wq_grant(dir);
     struct stat st;
@@ -1628,7 +1628,7 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
     wq_grant(baseSys);
     wq_grant(@"/System/Library/Carrier Bundles");
 
-    // 1) 本卡当前 BundleLinks/Carrier<S>Bundle.bundle 软链指向的真实目录优先（最贴合 LockIPCC 现状）
+    // 1) 本卡当前 BundleLinks/Carrier<S>Bundle.bundle 软链指向的真实目录优先
     NSArray *bLinks = @[
         [kBundleLinksDir stringByAppendingPathComponent:[NSString stringWithFormat:@"Carrier%@Bundle.bundle", s]],
         [kBundleLinksDir stringByAppendingPathComponent:[NSString stringWithFormat:@"Operator%@Bundle.bundle", s]]

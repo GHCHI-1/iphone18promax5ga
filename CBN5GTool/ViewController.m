@@ -2190,7 +2190,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
         "   https://github.com/lostfnm/hotd0g\n"
         "2. worse_query / WQ Files (WQAccess) — Taj C (@forcequitOS), GPL-3.0-or-later\n"
         "   https://github.com/forcequitOS/worse_query\n"
-        "3. 配置适配思路参考自 CarrierLab、LockIPCC 等社区开源项目。\n\n"
+        "3. 配置适配思路参考自 CarrierLab 等社区开源项目。\n\n"
         "声明日期：2026年12月28日";
     [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"开源协议与版权声明" reportText:notice] animated:YES];
 }
