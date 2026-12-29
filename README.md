@@ -12,7 +12,7 @@
 ## 未签名安装包下载
 - **v1.4.5 (build 18)（最新推荐，纯未签名，Xcode 26.6 + `iPhoneOS26.5.sdk` 编译，已内置 `LICENSE` / `NOTICE.txt` / `STATEMENT.md` 与界面版权声明）**：
   - Release 页面：[运营商5GA助手 v1.4.5 (build 18)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.5)（发布时间：`2026-12-29 11:27:34 UTC+8`）
-  - 浏览器直链：[Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa)（`895,589` 字节，SHA-256：`4b438b6622d4a97e0def5246b188432496c374a02cb9489a58eafd7b33d92257`）
+  - 浏览器直链：[Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa)（`1,126,245` 字节，SHA-256：`cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081`）
   - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
 - **v1.4.3 (build 17)（历史 Release，纯未签名）**：
   - Release 页面：[运营商5GA助手 v1.4.3 (build 17)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.3)（发布时间：`2026-12-29 00:31:18 UTC+8`）
@@ -34,7 +34,7 @@
 
 | 版本 | 类型 | 源码提交时间（UTC+8） | GitHub Release 发布时间（UTC+8） | 安装包大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- |
-| [**v1.4.5 (build 18)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.5) | 正式 Release（最新，已热更新） | `2026-12-29 11:33:18` ([`2c2e0e9`](https://github.com/biglod/iphone18promax5ga/commit/2c2e0e98094c0d8e5f774cf95220ae11f2266ca9)) | `2026-12-29 11:27:34`（资产 `12:07:24` 替换） | `895,589` B | `4b438b6622d4a97e0def5246b188432496c374a02cb9489a58eafd7b33d92257` |
+| [**v1.4.5 (build 18)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.5) | 正式 Release（最新，已更新） | `2026-12-29 13:49:56` ([`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6)) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `1,126,245` B | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
 | [**v1.4.3 (build 17)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.3) | 正式 Release | `2026-12-29 00:29:28` ([`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56)) | `2026-12-29 00:31:18` | `613,722` B | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
 | [**v1.4.2 (build 16)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.2) | 正式 Release | `2026-12-28 17:27:12` ([`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c)) | `2026-12-28 21:00:24` | `598,128` B | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
 | [**v1.4.1 (build 15)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.1) | 正式 Release | `2026-12-28 13:02:54` ([`efb6b2b`](https://github.com/biglod/iphone18promax5ga/commit/efb6b2b625c85a0db648d1dcb3aca8e47c55fd81)) | `2026-12-28 13:03:10` | `571,157` B | `fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16` |
@@ -49,6 +49,7 @@
 - **主页精简与全二级界面焕新**：右上角改回清晰易读的「日志」文字胶囊，删掉底部重复日志卡与「适配 iOS 15+」；状态切换加 `0.2s` 淡入、光晕微动（遵循减弱动态效果）；备份页迁至 `UIListContentConfiguration` + 语义图标并支持取消等待；日志页黑框改为自适应液态玻璃卡片并支持语义着色高亮；赞赏页二维码外包玻璃托框且随渠道切蓝/绿。
 - **三态高清图标与深色零闪白启动**：新增 `Assets.xcassets`（浅色 / 深色 / 着色 `1024×1024` 图标）；删掉 12 张旧启动图并改为系统语义背景 `<dict/>` 启动页。
 - **源码模块化拆分与修复**：拆出 `UIHelpers`、`SecondaryViewControllers`、`StandaloneEngine+Diagnostics`；日志改为后台尾读 256 KB 防卡顿、USB 轮询移至后台且进后台暂停；合并开启/恢复流程消除强引用；动态读取版本号、清理 `LockIPCC` 与死代码；修复卡贴自定义长文件名（`46011…_ID-…_ID-.bundle`）误判未识别并清零全部编译警告。
+- **第三方赞助展示**：主页「赞赏支持」下方新增 3:2 液态玻璃原版海报卡（小钢科技 GSM，点击先弹出确认框与免责声明再跳转 Safari，纯本地零 SDK 零联网）。
 
 ## 常见问题与自救
 | 反馈问题 | 原因说明与解决办法 |
