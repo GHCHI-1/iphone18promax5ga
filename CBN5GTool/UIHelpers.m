@@ -211,23 +211,25 @@ UIColor *SA_GlassTableCellBg(void) {
     if (_animating || UIAccessibilityIsReduceMotionEnabled()) return;
     _animating = YES;
     UIViewAnimationOptions opts = UIViewAnimationOptionRepeat | UIViewAnimationOptionAutoreverse | UIViewAnimationOptionCurveEaseInOut | UIViewAnimationOptionAllowUserInteraction;
+    // 用字面量构造 CGAffineTransform，避免额外链接 CoreGraphics 框架
     [UIView animateWithDuration:9.5 delay:0 options:opts animations:^{
-        self->_orb1.transform = CGAffineTransformMakeTranslation(28, 22);
+        self->_orb1.transform = (CGAffineTransform){1, 0, 0, 1, 28, 22};
     } completion:nil];
     [UIView animateWithDuration:11.5 delay:0.6 options:opts animations:^{
-        self->_orb2.transform = CGAffineTransformMakeTranslation(-26, 30);
+        self->_orb2.transform = (CGAffineTransform){1, 0, 0, 1, -26, 30};
     } completion:nil];
     [UIView animateWithDuration:13.0 delay:1.2 options:opts animations:^{
-        self->_orb3.transform = CGAffineTransformMakeTranslation(22, -24);
+        self->_orb3.transform = (CGAffineTransform){1, 0, 0, 1, 22, -24};
     } completion:nil];
 }
 
 - (void)stopAmbientMotion {
     if (!_animating) return;
     _animating = NO;
+    CGAffineTransform ident = {1, 0, 0, 1, 0, 0};
     for (UIView *orb in @[_orb1, _orb2, _orb3]) {
         [orb.layer removeAllAnimations];
-        orb.transform = CGAffineTransformIdentity;
+        orb.transform = ident;
     }
 }
 
