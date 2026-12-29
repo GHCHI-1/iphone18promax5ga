@@ -22,8 +22,9 @@
 - **声明与死代码清理**：移除全仓 `LockIPCC` 引用（含随包 `NOTICE.txt` 与 App 内声明弹窗）；修正 `CBNTrace.m` 旧名 `广电5GA助手` → `运营商5GA助手` 及空日志提示「生成体检」→「体检」；清理死代码 `g_oldActs`、`CBNCardBg()`、`MKBtn()` 与 macOS 多余的 `-lSystem` 链接参数；版本号统一由 `Info.plist` 动态读取（消除 6 处硬编码）；备份页文件选择器增加运行时 `UTType` 探测；`verify_repo.py` 扩展覆盖全部拆分模块并新增 `LockIPCC` / 旧名回归拦截。
 
 - **卡贴长文件名自动识别修复（同版本资产热更新，commit `2c2e0e9`）**：`carrierTypeForSlotAuto:` 正则放宽至 5 位前缀并兜底读取 `operator_<S>.plist` 与 `Operator/Carrier<S>Bundle.bundle` 软链，解决卡贴自定义长文件名（如 `46011…_ID-…_ID-.bundle`）误判为 `未识别`；新增 `SA_OverlayNameMatchesMCC` 同步兼容共享 Overlay 判断；分类声明归位后 `CBN5GTool/*.m` 零编译警告。
+- **新增第三方赞助展示卡片（同版本资产更新）**：主页「赞赏支持」下方新增 3:2 液态玻璃圆角海报卡（**小钢科技 GSM** 原版海报，未改动原图，右上角标注 `赞助 · 第三方`，深色模式叠加 `0.12` 柔和压暗）；点击先弹出确认框与第三方免责声明再跳转 Safari（`https://www.xgkjgsm.com`），零广告 SDK、零联网请求。
 
-> 说明：因 `actool` 将三套 `1024×1024` 图标编入 `Assets.car`（LZFSE 约 `304 KB`）且含 iPad `76x76@2x` 槽位，包体由 `613 KB` 增至约 `895 KB`（代码本体仅增 `~7 KB`）；后续版本计划启用 `--target-device iphone --optimization space` 进一步无损瘦身。
+> 说明：因 `actool` 将三套 `1024×1024` 图标编入 `Assets.car`（LZFSE 约 `304 KB`）且含 iPad `76x76@2x` 槽位，初版包体约 `895 KB`；叠加随包原版赞助海报 `Resources/sponsor_banner.jpg`（`232,952` 字节）后约 `1,126 KB`（后续版本计划启用 `--target-device iphone --optimization space` 无损瘦身）。
 
 ## [1.4.3] (build 17) - 2026-12-29
 

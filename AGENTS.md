@@ -11,7 +11,7 @@
 
 ## 2. 目录速览
 - `CBN5GTool/`：App 核心源码（`StandaloneEngine.h/.m` 核心引擎与备份、`StandaloneEngine+Internal.h` / `StandaloneEngine+Diagnostics.m` 素材自检与 USB 轮询、`UIHelpers.h/.m` 液态玻璃与公共组件、`SecondaryViewControllers.h/.m` 指南/赞赏/日志/备份管理、`ViewController.m` 主页、`Assets.xcassets` 三态图标、`CBNTrace.m` 崩溃轨迹、`Info.plist` 版本元数据）。
-- `Resources/`：四家运营商 Overlay 底稿（可改）、27 项苹果官方带签名原件（**严禁改动**）、回退图标（`AppIcon60x60@2x.png` / `@3x.png`）与双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）。
+- `Resources/`：四家运营商 Overlay 底稿（可改）、27 项苹果官方带签名原件（**严禁改动**）、回退图标（`AppIcon60x60@2x.png` / `@3x.png`）、双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）与第三方赞助海报（`sponsor_banner.jpg`）。
 - `docs/`：项目记忆与维权档案（`ARCHITECTURE.md` 架构、`PITFALLS.md` 踩坑本、`EVIDENCE_TIMELINE.md` 发布时间线与权属核验）。
 - `LICENSE` / `NOTICE.txt` / `STATEMENT.md`：GPL-3.0 协议、第三方致谢与正式版权声明（构建时随附进 `.app` 包）。
 - `Vendor/WQAccess/`：第三方 GPL-3.0 授权库（无必要不改动）。

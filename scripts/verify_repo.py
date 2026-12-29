@@ -175,7 +175,7 @@ def check_objc_and_sha_pins() -> None:
 
 
 def check_images_and_versions() -> None:
-    for fn in ("donate_qr.jpg", "donate_wechat.jpg"):
+    for fn in ("donate_qr.jpg", "donate_wechat.jpg", "sponsor_banner.jpg"):
         with open(os.path.join(RES_DIR, fn), "rb") as fp:
             assert fp.read(3) == b"\xff\xd8\xff", f"{fn} is not a valid JPEG"
 
@@ -204,7 +204,7 @@ def check_images_and_versions() -> None:
 
     with open(os.path.join(REPO_ROOT, "scripts", "build_ipa_linux.sh"), "r", encoding="utf-8") as fp:
         lsh = fp.read()
-    assert '"donate_wechat.jpg"' in lsh and '"donate_qr.jpg"' in lsh, "build_ipa_linux.sh missing QR checks"
+    assert '"donate_wechat.jpg"' in lsh and '"donate_qr.jpg"' in lsh and '"sponsor_banner.jpg"' in lsh, "build_ipa_linux.sh missing image checks"
 
     print(f"[OK] QR images valid & versions aligned: v{ver} (build {bld})")
 

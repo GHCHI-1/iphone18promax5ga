@@ -128,7 +128,7 @@ print("App version:", pl["CFBundleShortVersionString"], "build:", pl["CFBundleVe
 assert pl["CFBundleShortVersionString"] == "1.4.5" and pl["CFBundleVersion"] == "18"
 for f in ["cmcc_pri.der.pri", "cmcc_sig_common.plist", "cmcc_sig_override.plist", "cmcc_official_base.plist",
           "unicom_pri.der.pri", "telecom_pri.der.pri", "cbn_official_6162.der.pri", "cbn_official_base.plist",
-          "cbn_73_fallback.plist", "donate_qr.jpg", "donate_wechat.jpg",
+          "cbn_73_fallback.plist", "donate_qr.jpg", "donate_wechat.jpg", "sponsor_banner.jpg",
           "AppIcon60x60@2x.png", "AppIcon60x60@3x.png",
           "cmcc_official_742_clean.plist", "unicom_official_742_clean.plist", "telecom_official_742_clean.plist",
           "LICENSE", "NOTICE.txt", "STATEMENT.md"]:

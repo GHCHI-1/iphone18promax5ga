@@ -216,6 +216,7 @@ with zipfile.ZipFile(ipa_path, "r") as zf:
     names = zf.namelist()
     exe_arc = f"Payload/{exe_name}.app/{exe_name}"
     assert exe_arc in names
+    assert f"Payload/{exe_name}.app/sponsor_banner.jpg" in names, "Missing sponsor_banner.jpg"
     exe_mode = (zf.getinfo(exe_arc).external_attr >> 16) & 0o777
     assert exe_mode == 0o755
     forbidden = [n for n in names if "_CodeSignature" in n or n.endswith((".mobileprovision", ".pem", ".p12", ".key"))]
