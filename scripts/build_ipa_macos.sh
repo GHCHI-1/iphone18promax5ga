@@ -37,8 +37,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.5"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "18"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.6"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "19"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -150,6 +150,8 @@ if [[ -d "$SRC/CBN5GTool/Assets.xcassets" ]] && xcrun --find actool >/dev/null 2
   xcrun actool "$SRC/CBN5GTool/Assets.xcassets" \
     --compile "$APP" \
     --platform iphoneos \
+    --target-device iphone \
+    --optimization space \
     --minimum-deployment-target 15.0 \
     --app-icon AppIcon \
     --output-partial-info-plist "$OBJ/assetcatalog_info.plist" >/dev/null

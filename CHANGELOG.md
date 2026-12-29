@@ -2,6 +2,21 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.4.6] (build 19) - 2026-12-29
+
+全面补强跨机型防误刷拦截、备份恢复链路可靠性、一屏精简诊断摘要与日志滚动机制，并启用 `Assets.car` 无损瘦身。
+
+### 新增与防误刷拦截
+- **X80 机型 + 基带 PRI 双校验拦截**：新增 `deviceCompatibilityInfo` / `deviceCompatibilityWithGrant:`，结合 `hw.machine`（仅放行 X80 基带：`iPhone18,1/18,2/18,3`、`iPhone19,3`；硬拦截 `iPhone17,x` 及更早、`iPhone18,4` iPhone Air C1X、`iPhone19,2` iPhone 18 Pro C2 及其他未核验机型）与现有 Overlay 板号/`DerPriFileName`/`DerPriFileVersion`（拦截 `Dxx` 板号、`overrides_D*` 及 `5.x/6.0.x/6.1.x` PRI），同步锁住「开启 5G/5GA」「官方纯净底稿（兜底）」和跨机型备份导入，防止误刷造成掉 LTE 或无服务。
+- **一屏精简诊断摘要（发微信/酷安不再截断）**：`deepDiagnosticSnapshotGrant:` 顶部生成 15～22 行 `diag_summary_latest.txt`（含机型、iOS 版本、X80 兼容性、最近操作结果、双卡 PRI / SA / VoNR / NRCA / `IMSConfig.SIM.CarrierDomain`、目录锁状态、素材自检与备份状态），移除早已废弃为空的 `carrierName` / `SIM MCCMNC` 噪声；详情页精简 `Overlay` 枚举与无关运营商 PRI 列表。
+- **`Assets.car` 无损瘦身**：`scripts/build_ipa_macos.sh` 为 `actool` 增加 `--target-device iphone --optimization space`，剔除多余 iPad 图标槽位并压缩图集。
+
+### 备份 / 恢复与日志重构
+- **统一安全点与双卡同运营商恢复**：主页「恢复配置」`restoreForSlot:` 现于恢复前自动保存 `pre_restore_*` 安全点；双卡同运营商时不再静默跳过共享 Overlay，改为弹出选择「连同双卡共享配置一起恢复（推荐）」或「仅还原当前卡软链」。
+- **修实恢复吞错与目录重新锁死**：`restoreFromSnapshotDirUnlocked:` 全面检查 `SA_PrepareDirWritable`、全部 `unlink()` 及 `chflags`/`chmod` 返回值；恢复后公共工作目录保持 `0755` 未锁状态，防止脏基线里的 `0555+uchg` 被原样锁死；`restoreForSlot:` 改为按目录键逐个补齐原始权限。
+- **备份清单升级与校验加固**：`manifest.json`（v7）补记 `hw_machine`、`ios_version`、`slot`、`carrier_type` 与 `is_dirty_baseline`（自动检测 `CarrierLab`/`*5GA.bundle` 或 `0555+uchg` 脏基线并标红提示）；路径统一经 `SA_NormalizePrivateVar` 归一化；`verifyBackupAtPath:` 强制要求 `overlays`/`extra_files` 含非空 `sha256`；`importBackupFromURL:` 校验机型一致并收紧为已知 `Carrier Bundles` 子目录白名单；备份页提示重装/换签名会清空本地备份。
+- **日志滚动与导出重构**：`engine_log.txt` 增加完整日期（`yyyy-MM-dd HH:mm:ss.SSS`），超 `512 KB` 时按行尾留 `256 KB`（不再整份清空），缩短 Overlay 路径日志；`boot_trace.log` 增加 `256 KB` 上限；`CBNExportDiagnostics()` 汇总摘要、最近操作、体检、运行日志尾部与崩溃轨迹；日志页 Tab 重命名为 `摘要 / 体检 / 执行 / 启动 / 异常`（有摘要时默认打开摘要），显示文件更新时间，右上角分享支持「导出完整诊断包」。
+
 ## [1.4.5] (build 18) - 2026-12-29
 
 基于 `v1.4.3` 的重大视觉与架构升级：切换 **`macos-26` + Xcode 26.6 + `iPhoneOS26.5.sdk`** 编译解锁真正的 iOS 26/27 **Liquid Glass**、全页面及二级界面统一适配、新增浅色/深色/着色三态高清图标与深色零闪白启动页、拆分前后台源码模块、修复日志页主线程读大文件卡顿并移除 `LockIPCC` 引用。

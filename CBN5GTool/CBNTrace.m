@@ -23,7 +23,47 @@
 #include <string.h>
 #include <stdio.h>
 #include <signal.h>
+#include <sys/stat.h>
 #include <time.h>
+
+static const unsigned long long kCBNBootTraceMaxBytes = 256ULL * 1024ULL;
+static const unsigned long long kCBNBootTraceKeepBytes = 128ULL * 1024ULL;
+
+static void cbn_trim_file_if_needed(const char *path, unsigned long long maxBytes, unsigned long long keepBytes) {
+    if (!path || !path[0]) return;
+    struct stat st;
+    if (stat(path, &st) != 0 || (unsigned long long)st.st_size <= maxBytes) return;
+    int rfd = open(path, O_RDONLY);
+    if (rfd < 0) return;
+    off_t offset = (off_t)((unsigned long long)st.st_size - keepBytes);
+    if (lseek(rfd, offset, SEEK_SET) < 0) { close(rfd); return; }
+    char *buf = (char *)malloc((size_t)keepBytes + 1);
+    if (!buf) { close(rfd); return; }
+    ssize_t got = read(rfd, buf, (size_t)keepBytes);
+    close(rfd);
+    if (got <= 0) { free(buf); return; }
+    buf[got] = '\0';
+    // 对齐到下一个换行符，避免半行/半 UTF-8 字符
+    ssize_t start = 0;
+    while (start < got && start < 256 && buf[start] != '\n') start++;
+    if (start < got && buf[start] == '\n') start++;
+    else start = 0;
+    ssize_t utfLim = start + 4;
+    while (start < got && start < utfLim && (((unsigned char)buf[start]) & 0xC0) == 0x80) start++;
+    int wfd = open(path, O_WRONLY | O_TRUNC | O_CREAT, 0644);
+    if (wfd >= 0) {
+        cbn_write_cstr(wfd, "--- (boot_trace 超上限，已保留末尾) ---\n");
+        ssize_t rem = got - start;
+        const char *p = buf + start;
+        while (rem > 0) {
+            ssize_t w = write(wfd, p, (size_t)rem);
+            if (w <= 0) break;
+            p += w; rem -= w;
+        }
+        close(wfd);
+    }
+    free(buf);
+}
 
 static char g_bootPath[1024];
 static char g_prevBootPath[1024];
@@ -58,6 +98,7 @@ void CBNTraceLog(NSString *fmt, ...) {
     cbn_set_step(cstr);
     NSLog(@"[CBNTrace] %@", msg);
 
+    cbn_trim_file_if_needed(g_bootPath, kCBNBootTraceMaxBytes, kCBNBootTraceKeepBytes);
     int fd = open(g_bootPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) {
         char tbuf[64];
@@ -132,15 +173,54 @@ void CBNTraceInit(void) {
     });
 }
 
+static NSString *cbn_read_tail_utf8(NSString *path, unsigned long long maxBytes) {
+    NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
+    unsigned long long fsz = attrs ? attrs.fileSize : 0;
+    if (fsz == 0) return nil;
+    if (fsz <= maxBytes) return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!fh) return nil;
+    [fh seekToFileOffset:(fsz - maxBytes)];
+    NSData *tail = [fh readDataToEndOfFile];
+    [fh closeFile];
+    if (!tail.length) return nil;
+    NSUInteger start = 0;
+    const uint8_t *bytes = tail.bytes;
+    while (start < tail.length && start < 256 && bytes[start] != '\n') start++;
+    if (start < tail.length && bytes[start] == '\n') start++;
+    else start = 0;
+    NSUInteger utfLim = start + 4;
+    while (start < tail.length && start < utfLim && (bytes[start] & 0xC0) == 0x80) start++;
+    NSData *clean = (start > 0) ? [tail subdataWithRange:NSMakeRange(start, tail.length - start)] : tail;
+    NSString *s = [[NSString alloc] initWithData:clean encoding:NSUTF8StringEncoding];
+    if (!s) s = [[NSString alloc] initWithData:clean encoding:NSISOLatin1StringEncoding];
+    return s ? [@"…（仅附末尾 64 KB）…\n" stringByAppendingString:s] : nil;
+}
+
 NSString *CBNExportDiagnostics(void) {
     NSString *doc = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject ?: NSTemporaryDirectory();
     NSMutableString *all = [NSMutableString string];
-    [all appendFormat:@"运营商5GA助手 诊断日志汇总\n时间：%@\n系统：%@\nApp版本：%@\n\n", [NSDate date], UIDevice.currentDevice.systemVersion, [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"?"];
-    NSArray *names = @[@"boot_trace.log", @"exception_last.txt", @"crash_signal.log", @"boot_trace_prev.log"];
-    for (NSString *n in names) {
+    NSString *ver = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"?";
+    NSString *bld = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"?";
+    [all appendFormat:@"运营商5GA助手 完整诊断包\n时间：%@\n系统：iOS %@\nApp版本：%@ (build %@)\n\n",
+        [NSDate date], UIDevice.currentDevice.systemVersion, ver, bld];
+    NSArray<NSDictionary *> *sections = @[
+        @{@"name": @"diag_summary_latest.txt", @"cap": @(64 * 1024)},
+        @{@"name": @"last_op_summary.txt", @"cap": @(16 * 1024)},
+        @{@"name": @"deep_diag_latest.txt", @"cap": @(128 * 1024)},
+        @{@"name": @"engine_log.txt", @"cap": @(64 * 1024)},
+        @{@"name": @"exception_last.txt", @"cap": @(64 * 1024)},
+        @{@"name": @"crash_signal.log", @"cap": @(32 * 1024)},
+        @{@"name": @"boot_trace.log", @"cap": @(32 * 1024)},
+        @{@"name": @"boot_trace_prev.log", @"cap": @(32 * 1024)}
+    ];
+    for (NSDictionary *sec in sections) {
+        NSString *n = sec[@"name"];
+        unsigned long long cap = [sec[@"cap"] unsignedLongLongValue];
         NSString *p = [doc stringByAppendingPathComponent:n];
-        NSString *s = [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
-        [all appendFormat:@"===== %@ =====\n%@\n\n", n, s ?: @"(不存在)"];
+        NSString *s = cbn_read_tail_utf8(p, cap);
+        if (!s.length) continue;
+        [all appendFormat:@"===== %@ =====\n%@\n\n", n, s];
     }
     NSString *out = [doc stringByAppendingPathComponent:@"诊断日志汇总.txt"];
     [all writeToFile:out atomically:YES encoding:NSUTF8StringEncoding error:nil];

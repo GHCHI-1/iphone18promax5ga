@@ -18,6 +18,7 @@
 #import "SecondaryViewControllers.h"
 #import "UIHelpers.h"
 #import "StandaloneEngine.h"
+#import "CBNTrace.h"
 #import <objc/message.h>
 
 #pragma mark - 文本详情页（问题指南 / 开源协议与版权声明）
@@ -323,10 +324,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemAction target:self action:@selector(onShareCurrentLog)];
     _sources = @[
-        @{@"file": @"engine_log.txt"},
+        @{@"file": @"diag_summary_latest.txt"},
         @{@"file": @"deep_diag_latest.txt"},
+        @{@"file": @"engine_log.txt"},
         @{@"file": @"boot_trace.log"},
-        @{@"file": @"boot_trace_prev.log"},
         @{@"file": @"exception_last.txt"}
     ];
 
@@ -335,8 +336,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     topWrap.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:topWrap];
 
-    _seg = [[UISegmentedControl alloc] initWithItems:@[@"执行", @"体检", @"本次", @"上次", @"异常"]];
-    _seg.selectedSegmentIndex = 0;
+    _seg = [[UISegmentedControl alloc] initWithItems:@[@"摘要", @"体检", @"执行", @"启动", @"异常"]];
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    BOOL hasSummary = docs && [NSFileManager.defaultManager fileExistsAtPath:[docs stringByAppendingPathComponent:@"diag_summary_latest.txt"]];
+    _seg.selectedSegmentIndex = hasSummary ? 0 : 2;
     [_seg addTarget:self action:@selector(onSegChanged) forControlEvents:UIControlEventValueChanged];
     _seg.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -475,9 +478,16 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             raw = [@"（文件较大，仅预览末尾 256 KB；点右上角分享可导出完整文件）\n\n" stringByAppendingString:raw];
         }
         NSAttributedString *attr = SA_HighlightLogText(raw);
+        NSString *timeTag = @"";
+        if (attrs && attrs.fileModificationDate) {
+            static NSDateFormatter *mdf = nil;
+            static dispatch_once_t once;
+            dispatch_once(&once, ^{ mdf = [[NSDateFormatter alloc] init]; mdf.dateFormat = @"MM-dd HH:mm"; });
+            timeTag = [NSString stringWithFormat:@" · 更新于 %@", [mdf stringFromDate:attrs.fileModificationDate]];
+        }
         NSString *meta = (sz >= 1024)
-            ? [NSString stringWithFormat:@"%@ · %.1f KB", fileName, (double)sz / 1024.0]
-            : [NSString stringWithFormat:@"%@ · %llu B", fileName, sz];
+            ? [NSString stringWithFormat:@"%@ · %.1f KB%@", fileName, (double)sz / 1024.0, timeTag]
+            : [NSString stringWithFormat:@"%@ · %llu B%@", fileName, sz, timeTag];
 
         dispatch_async(dispatch_get_main_queue(), ^{
             LogsViewController *s = ws;
@@ -497,28 +507,53 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (void)onCopy {
-    [UIPasteboard generalPasteboard].string = _tv.text ?: @"";
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"已复制" message:@"日志已复制到剪贴板，可直接粘贴发送。" preferredStyle:UIAlertControllerStyleAlert];
+    NSString *txt = _tv.text ?: @"";
+    [UIPasteboard generalPasteboard].string = txt;
+    BOOL isSum = (_seg.selectedSegmentIndex == 0);
+    NSString *tip = isSum
+        ? [NSString stringWithFormat:@"已复制一屏摘要（%lu 字），可直接发微信 / 酷安不截断。", (unsigned long)txt.length]
+        : [NSString stringWithFormat:@"已复制当前内容（%lu 字）。若发微信/酷安被截断，请切到「摘要」复制或点右上角分享。", (unsigned long)txt.length];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"已复制" message:tip preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)onShareCurrentLog {
-    NSDictionary *src = _sources[_seg.selectedSegmentIndex];
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    NSString *path = [docs stringByAppendingPathComponent:src[@"file"]];
-    NSArray *items = [NSFileManager.defaultManager fileExistsAtPath:path]
-        ? @[[NSURL fileURLWithPath:path]]
-        : @[_tv.text ?: @""];
-    UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
-    av.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
-    [self presentViewController:av animated:YES completion:nil];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"导出诊断信息"
+                                                                  message:@"发群/反馈推荐优先发「摘要」或导出完整诊断包。"
+                                                           preferredStyle:UIAlertControllerStyleActionSheet];
+    __weak typeof(self) ws = self;
+    [sheet addAction:[UIAlertAction actionWithTitle:@"分享当前页文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        LogsViewController *s = ws;
+        if (!s) return;
+        NSDictionary *src = s->_sources[s->_seg.selectedSegmentIndex];
+        NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+        NSString *path = [docs stringByAppendingPathComponent:src[@"file"]];
+        NSArray *items = [NSFileManager.defaultManager fileExistsAtPath:path]
+            ? @[[NSURL fileURLWithPath:path]]
+            : @[s->_tv.text ?: @""];
+        UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil];
+        av.popoverPresentationController.barButtonItem = s.navigationItem.rightBarButtonItem;
+        [s presentViewController:av animated:YES completion:nil];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"导出完整诊断包（推荐）" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        LogsViewController *s = ws;
+        if (!s) return;
+        NSString *bundlePath = CBNExportDiagnostics();
+        if (!bundlePath.length) return;
+        UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[[NSURL fileURLWithPath:bundlePath]] applicationActivities:nil];
+        av.popoverPresentationController.barButtonItem = s.navigationItem.rightBarButtonItem;
+        [s presentViewController:av animated:YES completion:nil];
+    }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
+    [self presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)onRunDeepDiag {
     if (_busyDiag) return;
     _busyDiag = YES;
-    _metaLabel.text = @"正在后台生成明文体检报告…";
+    _metaLabel.text = @"正在后台生成一屏摘要与体检报告…";
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @try { [[StandaloneEngine sharedEngine] deepDiagnosticSnapshotGrant:YES]; } @catch (__unused NSException *ex) {}
@@ -526,7 +561,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             LogsViewController *s = ws;
             if (!s) return;
             s->_busyDiag = NO;
-            s->_seg.selectedSegmentIndex = 1;
+            s->_seg.selectedSegmentIndex = 0;
             s->_lastLoadedKey = nil;
             [s reloadCurrentLogForce:YES];
         });
@@ -801,7 +836,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (section == 2) return @"每次恢复或兜底前自动保存安全点；原始基线受保护不可删除，兼容旧版手动备份。";
+    if (section == 2) return @"每次恢复或兜底前自动保存安全点；重装或换签名工具会清空本地备份，重要配置请先导出 .cbnbackup.json。";
     return nil;
 }
 
@@ -894,7 +929,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         kindTag, bk[@"createdAt"] ?: @"", szStr, bk[@"linkCount"] ?: @0, bk[@"overlayCount"] ?: @0, bk[@"extraFileCount"] ?: @0];
     NSString *appVer = [bk[@"appVersion"] isKindOfClass:[NSString class]] ? bk[@"appVersion"] : @"";
     if (appVer.length) [detail appendFormat:@" · v%@", appVer];
-    if ([bk[@"isLegacyBaseline"] boolValue]) [detail appendString:@" · 旧版基线(可能已被旧版改动)"];
+    NSString *hwM = [bk[@"hwMachine"] isKindOfClass:[NSString class]] ? bk[@"hwMachine"] : @"";
+    if (hwM.length) [detail appendFormat:@" · %@", hwM];
+    if ([bk[@"isDirtyBaseline"] boolValue]) [detail appendString:@"\n⚠️ 基线可能已被旧版或工具改动（勿直接依赖）"];
+    if ([bk[@"isLegacyBaseline"] boolValue]) [detail appendString:@" · 旧版基线"];
     if (![bk[@"hasDirMeta"] boolValue]) [detail appendString:@" · 旧版兼容"];
     if (![bk[@"canDelete"] boolValue]) [detail appendString:@" · 受保护"];
 
@@ -1051,6 +1089,12 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)onOfficialFallbackTapped:(UIView *)anchor {
     if (_busy) return;
+    NSDictionary *compat = [_eng deviceCompatibilityInfo];
+    if (![compat[@"compatible"] boolValue]) {
+        [self showSimpleAlert:@"当前机型不支持官方兜底"
+                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如你此前已误刷，请从下方备份列表还原最早的原始快照。", compat[@"reason"] ?: @"机型不兼容"]];
+        return;
+    }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"官方纯净底稿（兜底）"
                                                                   message:@"旧版基线被 1.3.4～1.3.9 或其他工具污染时使用。不依赖历史备份，写回官方 74.0.2 原生参数。"
                                                            preferredStyle:UIAlertControllerStyleActionSheet];

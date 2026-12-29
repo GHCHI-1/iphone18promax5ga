@@ -724,6 +724,12 @@
 
 - (void)onInstallTapped:(UIButton *)sender {
     if (_isBusy) return;
+    NSDictionary *compat = [eng deviceCompatibilityInfo];
+    if (![compat[@"compatible"] boolValue]) {
+        [self showAlert:@"当前机型暂不支持"
+                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非 X80 基带机型"]];
+        return;
+    }
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
@@ -736,7 +742,7 @@
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"立即开启" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:NO type:cType];
+        if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
@@ -745,20 +751,39 @@
 - (void)onRestoreTapped:(UIButton *)sender {
     if (_isBusy) return;
     NSString *slot = (sender.tag == 301) ? @"1" : @"2";
+    NSString *otherSlot = [slot isEqualToString:@"1"] ? @"2" : @"1";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
+    NSString *otherType = [eng normalizeCarrierType:[self manualTypeForSlot:otherSlot] forSlot:otherSlot];
     NSString *title = [eng carrierTitleForType:cType];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@ 原生配置？", slot]
-        message:[NSString stringWithFormat:@"只还原卡 %@（%@）的软链与配置，不回滚另一张卡。完成后请【手动关机再开机】。", slot, title ?: @""]
-        preferredStyle:UIAlertControllerStyleAlert];
+    BOOL sameCarrier = [@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] && [cType isEqualToString:otherType];
     __weak typeof(self) ws = self;
+    if (sameCarrier) {
+        UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@（%@）", slot, title ?: @""]
+            message:[NSString stringWithFormat:@"检测到两张卡同属%@并共享 Overlay，请选择恢复范围（恢复前自动保存安全点）。", title ?: @""]
+            preferredStyle:UIAlertControllerStyleActionSheet];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"连同双卡共享配置一起恢复（推荐）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES];
+        }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"仅还原当前卡软链" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO];
+        }]];
+        [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+        sheet.popoverPresentationController.sourceView = sender;
+        sheet.popoverPresentationController.sourceRect = sender.bounds;
+        [self presentViewController:sheet animated:YES completion:nil];
+        return;
+    }
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@ 原生配置？", slot]
+        message:[NSString stringWithFormat:@"只还原卡 %@（%@）的软链与配置，不回滚另一张卡（恢复前自动保存安全点）。完成后请【手动关机再开机】。", slot, title ?: @""]
+        preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"恢复本卡" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType];
+        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
-- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType {
+- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType includeShared:(BOOL)includeShared {
     self.cancelAccessRequested = NO;
     self.inWritePhase = NO;
     [self setBusyUI:YES];
@@ -813,7 +838,7 @@
                     } else if (isRestore) {
                         [sMain showAlert:@"恢复未执行" msg:[NSString stringWithFormat:@"未取得读写权限（%@），手机配置未改动。请稍等重试或重启手机。", stTxt]];
                     } else {
-                        [sMain showAlert:@"未取得读写权限" msg:[NSString stringWithFormat:@"手机配置未被改动。\n\n状态：%@\n\n建议：保持前台亮屏、退出后台同类工具，稍等 10 秒重试或重启一次手机；仍卡住请点「日志 → 本次」分享排查。", stTxt]];
+                        [sMain showAlert:@"未取得读写权限" msg:[NSString stringWithFormat:@"手机配置未被改动。\n\n状态：%@\n\n建议：保持前台亮屏、退出后台同类工具，稍等 10 秒重试或重启一次手机；仍卡住请点「日志 → 摘要」分享排查。", stTxt]];
                     }
                 });
                 return;
@@ -831,7 +856,7 @@
 
             NSError *err = nil;
             BOOL ok = isRestore
-                ? [engRef restoreForSlot:slot carrierType:cType error:&err]
+                ? [engRef restoreForSlot:slot carrierType:cType includeSharedOverlay:includeShared error:&err]
                 : [engRef installForSlot:slot carrierType:cType error:&err];
             NSString *reason = err.localizedDescription ?: @"";
 
@@ -843,8 +868,8 @@
                 [fb notificationOccurred:(ok ? UINotificationFeedbackTypeSuccess : UINotificationFeedbackTypeError)];
                 if (isRestore) {
                     if (ok) {
-                        [sMain showAlert:@"本卡已恢复原生配置"
-                                     msg:[NSString stringWithFormat:@"卡 %@ 已还原，另一张卡配置未改动。\n\n请【手动关机再开机】生效。", slot]];
+                        [sMain showAlert:(includeShared ? @"本卡与共享配置已恢复" : @"本卡已恢复原生配置")
+                                     msg:[NSString stringWithFormat:@"卡 %@ 已还原，并已自动保存 pre_restore_* 安全点。\n\n请【手动关机再开机】生效。", slot]];
                     } else {
                         [sMain showAlert:@"恢复未完成" msg:(reason.length ? reason : @"未找到本卡备份，或权限未就绪。")];
                     }

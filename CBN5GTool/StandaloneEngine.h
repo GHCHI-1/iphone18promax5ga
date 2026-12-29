@@ -45,8 +45,11 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSDictionary *)statusWithSystemGrantForSlot:(NSString *)slot; // 用户主动点击时才提权授权后读取，带异常保护
 - (BOOL)installForSlot:(NSString *)slot error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)restoreOriginalWithError:(NSError *_Nullable *_Nullable)error;
+/// 机型与基带兼容性只读检测（不触发提权）：compatible, machine, boardHint, priVersion, priName, reason
+- (NSDictionary *)deviceCompatibilityInfo;
 /// 单卡隔离恢复：仅还原该卡槽的 4 条软链、本运营商 Overlay 与本运营商 PRI 素材，绝不动另一张卡配置
 - (BOOL)restoreForSlot:(NSString *)slot carrierType:(nullable NSString *)type error:(NSError *_Nullable *_Nullable)error;
+- (BOOL)restoreForSlot:(NSString *)slot carrierType:(nullable NSString *)type includeSharedOverlay:(BOOL)includeShared error:(NSError *_Nullable *_Nullable)error;
 - (NSString *)carrierTypeForSlotAuto:(NSString *)slot;
 - (NSString *)mccmncForSlot:(NSString *)slot;
 - (NSString *)suggestedCBNSlot;
@@ -67,6 +70,7 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSString *)priRelPathForCarrierType:(NSString *)type;
 - (NSString *)priAbsPathForCarrierType:(NSString *)type;
 - (NSDictionary *)deepDiagnosticSnapshotGrant:(BOOL)grant;
+- (nullable NSString *)lastDiagnosticSummaryText;
 
 // 安全备份管理（Documents/SafeBackups，同时兼容既有 original_baseline / install_* / safe_manual_v1）
 - (NSString *)safeBackupsRootDir;

@@ -34,6 +34,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (BOOL)restoreFromSnapshotDirUnlocked:(NSString *)baseDir error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)installOtherCarrierForSlot:(NSString *)s carrierType:(NSString *)cType error:(NSError *_Nullable *_Nullable)error;
 - (void)writeCreatedFiles:(NSArray *)cf dirs:(NSArray *)cd toSnapshotDir:(NSString *)dir mergeWithBaseline:(BOOL)merge;
+- (NSDictionary *)deviceCompatibilityWithGrant:(BOOL)grant;
+- (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail;
 @end
 
 @interface StandaloneEngine (DiagnosticsAndUSBInternal)
