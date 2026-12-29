@@ -25,6 +25,9 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 @interface StandaloneEngine : NSObject
 
 + (instancetype)sharedEngine;
++ (NSString *)appVersionShort;
++ (NSString *)appBuildString;
++ (NSString *)appVersionDisplay;
 
 // 日志回调（后台线程触发，UI 层需自行切回主线程刷新）
 - (void)setLogHandler:(nullable void (^)(NSString *message))handler;
@@ -65,6 +68,8 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSString *)priAbsPathForCarrierType:(NSString *)type;
 - (NSDictionary *)deepDiagnosticSnapshotGrant:(BOOL)grant;
 - (void)startUsbPolling;
+- (void)pauseUsbPolling;
+- (void)resumeUsbPolling;
 
 // 安全备份管理（Documents/SafeBackups，同时兼容既有 original_baseline / install_* / safe_manual_v1）
 - (NSString *)safeBackupsRootDir;

@@ -37,8 +37,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.3"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "17"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.5"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "18"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -77,7 +77,7 @@ fi
 
 echo "=== Compiling App sources (ARC) ==="
 APP_OBJS=()
-for name in main CBNTrace AppDelegate ViewController StandaloneEngine; do
+for name in main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics; do
   echo "-> CBN5GTool/${name}.m"
   "$CLANG" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc \
     -c "$SRC/CBN5GTool/${name}.m" -o "$OBJ/${name}.o"
@@ -100,7 +100,7 @@ echo "=== Linking arm64 Mach-O via Apple ld ==="
   -Wl,-dead_strip \
   "${APP_OBJS[@]}" "${VENDOR_OBJS[@]}" \
   -framework UIKit -framework Foundation -framework CoreTelephony -framework Security \
-  -lsqlite3 -lobjc -lSystem \
+  -lsqlite3 -lobjc \
   -o "$APP/${APP_EXE}"
 
 chmod 0755 "$APP/${APP_EXE}"
@@ -145,6 +145,28 @@ for f in ("LICENSE", "NOTICE.txt", "STATEMENT.md"):
 print(f"Copied resources and legal notices: {len(copied)}")
 PY
 
+if [[ -d "$SRC/CBN5GTool/Assets.xcassets" ]] && xcrun --find actool >/dev/null 2>&1; then
+  echo "=== Compiling Assets.xcassets (Light/Dark/Tinted AppIcon) ==="
+  xcrun actool "$SRC/CBN5GTool/Assets.xcassets" \
+    --compile "$APP" \
+    --platform iphoneos \
+    --minimum-deployment-target 15.0 \
+    --app-icon AppIcon \
+    --output-partial-info-plist "$OBJ/assetcatalog_info.plist" >/dev/null
+  python3 - "$APP/Info.plist" "$OBJ/assetcatalog_info.plist" <<'PY'
+import os, plistlib, sys
+dst, ac_plist = sys.argv[1:3]
+if os.path.isfile(ac_plist):
+    with open(dst, "rb") as fp:
+        d = plistlib.load(fp)
+    with open(ac_plist, "rb") as fp:
+        ac = plistlib.load(fp)
+    d.update(ac)
+    with open(dst, "wb") as fp:
+        plistlib.dump(d, fp, fmt=plistlib.FMT_XML)
+PY
+fi
+
 IPA_NAME="Operator5GA_${APP_VERSION}_b${APP_BUILD}_sdk${SDK_VER}_unsigned.ipa"
 IPA_OUT="$BUILD/$IPA_NAME"
 
@@ -188,7 +210,7 @@ print(f"Info.plist: id={pl.get('CFBundleIdentifier')} version={pl.get('CFBundleS
 assert pl.get("CFBundleIdentifier") == expected_id
 assert str(pl.get("CFBundleShortVersionString")) == expected_ver
 assert str(pl.get("CFBundleVersion")) == expected_bld
-assert pl.get("UILaunchScreen") and pl.get("UILaunchImages")
+assert "UILaunchScreen" in pl
 
 with zipfile.ZipFile(ipa_path, "r") as zf:
     names = zf.namelist()

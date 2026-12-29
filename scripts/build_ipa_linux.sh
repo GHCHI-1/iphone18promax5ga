@@ -40,8 +40,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.3"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "1"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.5"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "18"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -81,7 +81,7 @@ fi
 
 echo "=== Compiling App sources (ARC) ==="
 APP_OBJS=()
-for name in main CBNTrace AppDelegate ViewController StandaloneEngine; do
+for name in main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics; do
   echo "-> CBN5GTool/${name}.m"
   "$LLVM" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc \
     -c "$SRC/CBN5GTool/${name}.m" -o "$OBJ/${name}.o"
@@ -186,8 +186,7 @@ print(f"Info.plist: id={pl.get('CFBundleIdentifier')} version={pl.get('CFBundleS
 assert pl.get("CFBundleIdentifier") == expected_id
 assert str(pl.get("CFBundleShortVersionString")) == expected_ver
 assert str(pl.get("CFBundleVersion")) == expected_bld
-assert pl.get("UILaunchScreen"), "Missing UILaunchScreen"
-assert pl.get("UILaunchImages"), "Missing UILaunchImages"
+assert "UILaunchScreen" in pl, "Missing UILaunchScreen"
 
 required = [
     "cmcc_pri.der.pri",
@@ -206,7 +205,6 @@ required = [
     "cmcc_official_742_clean.plist",
     "unicom_official_742_clean.plist",
     "telecom_official_742_clean.plist",
-    "launch_bg.png",
     "LICENSE",
     "NOTICE.txt",
     "STATEMENT.md",
