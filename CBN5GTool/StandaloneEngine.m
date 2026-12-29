@@ -995,21 +995,51 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
     return nil;
 }
 
+static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
+    if (!bn.length || !mc.length) return NO;
+    NSString *exactPrefix = [NSString stringWithFormat:@"device+carrier+%@+", mc];
+    if ([bn hasPrefix:exactPrefix]) return YES;
+    // 兼容卡贴自定义长文件名，例如 device+carrier+46011<IMSI后缀>_ID-<ICCID>_ID-.bundle+V64+73.0.plist
+    NSString *imsiPrefix = [NSString stringWithFormat:@"device+carrier+%@", mc];
+    if ([bn hasPrefix:imsiPrefix] && [bn containsString:@"_ID-"] && bn.length > imsiPrefix.length) {
+        unichar next = [bn characterAtIndex:imsiPrefix.length];
+        if (next >= '0' && next <= '9') return YES;
+    }
+    return NO;
+}
+
 - (NSString *)carrierTypeForSlotAuto:(NSString *)slot {
     NSString *simCode = [self mccmncForSlot:slot];
     NSString *t = [self carrierTypeFromMCCMNC:simCode];
     if (t) return t;
 
-    // SIM 上报为空或被卡贴伪装成国外号码时，辅助参考该卡当前软链指向的 Overlay 文件名
+    // SIM 上报为空或被卡贴伪装时，依次检查 carrier/operator 软链与 BundleLinks 软链（兼容卡贴长文件名如 46011..._ID-...）
     NSString *s = [self normalizeSlot:slot];
-    NSString *plistLink = [kPrefsLinkDir stringByAppendingPathComponent:[NSString stringWithFormat:@"com.apple.carrier_%@.plist", s]];
-    char buf[1024];
-    ssize_t n = readlink(plistLink.fileSystemRepresentation, buf, sizeof(buf) - 1);
-    if (n > 0) {
-        buf[n] = '\0';
-        NSString *targetName = [NSString stringWithUTF8String:buf];
-        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"device\\+carrier\\+([0-9]{5,6})\\+" options:0 error:nil];
-        NSTextCheckingResult *match = [re firstMatchInString:targetName options:0 range:NSMakeRange(0, targetName.length)];
+    NSRegularExpression *ovRe = [NSRegularExpression regularExpressionWithPattern:@"device\\+carrier\\+([0-9]{5})" options:0 error:nil];
+    NSArray<NSString *> *plistLinks = @[
+        [kPrefsLinkDir stringByAppendingPathComponent:[NSString stringWithFormat:@"com.apple.carrier_%@.plist", s]],
+        [kPrefsLinkDir stringByAppendingPathComponent:[NSString stringWithFormat:@"com.apple.operator_%@.plist", s]]
+    ];
+    for (NSString *lp in plistLinks) {
+        NSString *targetName = SA_ReadLink(lp);
+        if (!targetName.length) continue;
+        NSTextCheckingResult *match = [ovRe firstMatchInString:targetName options:0 range:NSMakeRange(0, targetName.length)];
+        if (match) {
+            NSString *code = [targetName substringWithRange:[match rangeAtIndex:1]];
+            t = [self carrierTypeFromMCCMNC:code];
+            if (t) return t;
+        }
+    }
+
+    NSRegularExpression *bdlRe = [NSRegularExpression regularExpressionWithPattern:@"^([0-9]{5})(?:$|[^0-9]|[0-9]+_ID-)" options:0 error:nil];
+    NSArray<NSString *> *bdlLinks = @[
+        [kBundleLinksDir stringByAppendingPathComponent:[NSString stringWithFormat:@"Operator%@Bundle.bundle", s]],
+        [kBundleLinksDir stringByAppendingPathComponent:[NSString stringWithFormat:@"Carrier%@Bundle.bundle", s]]
+    ];
+    for (NSString *lp in bdlLinks) {
+        NSString *targetName = SA_ReadLink(lp).lastPathComponent;
+        if (!targetName.length) continue;
+        NSTextCheckingResult *match = [bdlRe firstMatchInString:targetName options:0 range:NSMakeRange(0, targetName.length)];
         if (match) {
             NSString *code = [targetName substringWithRange:[match rangeAtIndex:1]];
             t = [self carrierTypeFromMCCMNC:code];
@@ -3648,7 +3678,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             BOOL matchesMyMCC = NO;
             if ([bn hasPrefix:@"device+carrier+"] && [bn hasSuffix:@".plist"]) {
                 for (NSString *mc in mccList) {
-                    if ([bn hasPrefix:[NSString stringWithFormat:@"device+carrier+%@+", mc]]) { matchesMyMCC = YES; break; }
+                    if (SA_OverlayNameMatchesMCC(bn, mc)) { matchesMyMCC = YES; break; }
                 }
             }
             if (matchesMyMCC) {
@@ -3695,7 +3725,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             if (![f hasPrefix:@"device+carrier+"] || ![f hasSuffix:@".plist"]) continue;
             BOOL matchMCC = NO;
             for (NSString *mc in mccList) {
-                if ([f hasPrefix:[NSString stringWithFormat:@"device+carrier+%@+", mc]]) { matchMCC = YES; break; }
+                if (SA_OverlayNameMatchesMCC(f, mc)) { matchMCC = YES; break; }
             }
             if (!matchMCC) continue;
             NSString *fp = [kOverlayDir stringByAppendingPathComponent:f];

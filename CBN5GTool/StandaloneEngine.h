@@ -67,9 +67,6 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSString *)priRelPathForCarrierType:(NSString *)type;
 - (NSString *)priAbsPathForCarrierType:(NSString *)type;
 - (NSDictionary *)deepDiagnosticSnapshotGrant:(BOOL)grant;
-- (void)startUsbPolling;
-- (void)pauseUsbPolling;
-- (void)resumeUsbPolling;
 
 // 安全备份管理（Documents/SafeBackups，同时兼容既有 original_baseline / install_* / safe_manual_v1）
 - (NSString *)safeBackupsRootDir;
@@ -77,7 +74,6 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (NSArray<NSDictionary *> *)listAllBackups;
 - (nullable NSDictionary *)createManualBackupWithNote:(nullable NSString *)note error:(NSError *_Nullable *_Nullable)error;
 - (NSDictionary *)verifyBackupAtPath:(NSString *)backupPath;
-- (NSDictionary *)verifyBundledAssets;
 - (BOOL)restoreFromBackupPath:(NSString *)backupPath error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)restoreOfficialCleanFallbackForCarrierType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)deepResetCarrierForType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError *_Nullable *_Nullable)error;
@@ -90,6 +86,13 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 - (void)log:(NSString *)fmt, ... NS_FORMAT_FUNCTION(1, 2);
 - (NSString *)carrierNameForSlot:(NSString *)slot;
 
+@end
+
+@interface StandaloneEngine (DiagnosticsAndUSB)
+- (NSDictionary *)verifyBundledAssets;
+- (void)startUsbPolling;
+- (void)pauseUsbPolling;
+- (void)resumeUsbPolling;
 @end
 
 NS_ASSUME_NONNULL_END

@@ -28,13 +28,16 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) NSLock *opLock;
 @property (nonatomic, strong) NSMutableArray<NSString *> *runtimeCreatedFiles;
 @property (nonatomic, strong) NSMutableArray<NSString *> *runtimeCreatedDirs;
-- (void)pollUsbTaskTick;
 - (NSArray<NSDictionary *> *)bundledAssetsSpecForCarrierType:(NSString *)type;
 - (NSDictionary *)officialBaseDictForCarrierType:(NSString *)type;
 - (BOOL)restoreLastSnapshotWithError:(NSError *_Nullable *_Nullable)error;
 - (BOOL)restoreFromSnapshotDirUnlocked:(NSString *)baseDir error:(NSError *_Nullable *_Nullable)error;
 - (BOOL)installOtherCarrierForSlot:(NSString *)s carrierType:(NSString *)cType error:(NSError *_Nullable *_Nullable)error;
 - (void)writeCreatedFiles:(NSArray *)cf dirs:(NSArray *)cd toSnapshotDir:(NSString *)dir mergeWithBaseline:(BOOL)merge;
+@end
+
+@interface StandaloneEngine (DiagnosticsAndUSBInternal)
+- (void)pollUsbTaskTick;
 @end
 
 NSData *_Nullable SA_LoadAndVerifyBundledAsset(NSString *filename, NSString *expectedSHA, NSString *_Nullable *_Nullable errOut);
