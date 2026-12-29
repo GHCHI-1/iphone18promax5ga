@@ -611,32 +611,33 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
         [row.bottomAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:-10]
     ]];
 
-    UIView *logCard = [[UIView alloc] init];
-    logCard.backgroundColor = [UIColor colorWithRed:0.10 green:0.11 blue:0.14 alpha:0.84];
-    SA_ApplySquircle(logCard, 20.0);
-    logCard.layer.borderWidth = 0.75;
-    logCard.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.16].CGColor;
+    SA_GlassCard *logCard = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:NO];
     logCard.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:logCard];
 
     _tv = [[UITextView alloc] init];
     _tv.editable = NO;
+    _tv.alwaysBounceVertical = YES;
     _tv.backgroundColor = [UIColor clearColor];
-    _tv.textColor = [UIColor colorWithRed:0.86 green:0.92 blue:0.88 alpha:1];
+    _tv.textColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return dark ? [UIColor colorWithRed:0.88 green:0.93 blue:0.89 alpha:1.0]
+                    : [UIColor colorWithRed:0.12 green:0.14 blue:0.18 alpha:1.0];
+    }];
     _tv.font = [UIFont fontWithName:@"Menlo" size:11.5] ?: [UIFont systemFontOfSize:11.5];
-    _tv.textContainerInset = UIEdgeInsetsMake(10, 8, 10, 8);
+    _tv.textContainerInset = UIEdgeInsetsMake(14, 12, 16, 12);
     _tv.translatesAutoresizingMaskIntoConstraints = NO;
-    [logCard addSubview:_tv];
+    [logCard.contentView addSubview:_tv];
 
     [NSLayoutConstraint activateConstraints:@[
-        [logCard.topAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:4],
-        [logCard.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-8],
-        [logCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-        [logCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-        [_tv.topAnchor constraintEqualToAnchor:logCard.topAnchor],
-        [_tv.bottomAnchor constraintEqualToAnchor:logCard.bottomAnchor],
-        [_tv.leadingAnchor constraintEqualToAnchor:logCard.leadingAnchor],
-        [_tv.trailingAnchor constraintEqualToAnchor:logCard.trailingAnchor]
+        [logCard.topAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:6],
+        [logCard.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-8],
+        [logCard.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+        [logCard.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+        [_tv.topAnchor constraintEqualToAnchor:logCard.contentView.topAnchor],
+        [_tv.bottomAnchor constraintEqualToAnchor:logCard.contentView.bottomAnchor],
+        [_tv.leadingAnchor constraintEqualToAnchor:logCard.contentView.leadingAnchor],
+        [_tv.trailingAnchor constraintEqualToAnchor:logCard.contentView.trailingAnchor]
     ]];
 }
 - (void)viewWillAppear:(BOOL)animated {
@@ -1523,13 +1524,7 @@ static UIView *MKRowCard(NSString *symName, UIColor *tint, NSString *title, NSSt
                                    NULL, self, @selector(onOpenDonate));
     [_rootStack addArrangedSubview:donateCard];
 
-    UIView *logsCard = MKRowCard(@"doc.text.magnifyingglass", [UIColor systemTealColor],
-                                 @"运行日志 / 体检",
-                                 @"分享日志、生成体检报告与素材自检",
-                                 NULL, self, @selector(onOpenLogs));
-    [_rootStack addArrangedSubview:logsCard];
-
-    UILabel *ver = MKLabel(@"v1.4.3 (build 17) · 纯本地无联网 · 适配 iOS 15+\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga", 12, UIFontWeightRegular, [UIColor tertiaryLabelColor]);
+    UILabel *ver = MKLabel(@"v1.4.3 (build 17) · 纯本地无联网\n开源免费 (GPL-3.0) · biglod · github.com/biglod/iphone18promax5ga", 12, UIFontWeightRegular, [UIColor tertiaryLabelColor]);
     ver.textAlignment = NSTextAlignmentCenter;
     [_rootStack addArrangedSubview:ver];
 
