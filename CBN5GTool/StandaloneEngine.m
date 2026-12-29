@@ -16,7 +16,7 @@
  */
 
 #import "CBNTrace.h"
-#import "StandaloneEngine.h"
+#import "StandaloneEngine+Internal.h"
 #import "WQAccess.h"
 #import "WQHotdog.h"
 #import <CoreTelephony/CTTelephonyNetworkInfo.h>
@@ -52,7 +52,6 @@ static NSString * const kSigDir        = @"/private/var/mobile/Library/Carrier B
 static NSString * const kCBNBundle     = @"/System/Library/Carrier Bundles/iPhone/CBN_cn.bundle";
 static NSString * const kSysDefaultBdl = @"/System/Library/Carrier Bundles/iPhone/Default.bundle";
 static NSString * const kSysBundlesRoot = @"/System/Library/Carrier Bundles/iPhone";
-static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
 
 static NSString * const kTargetPRIVersion = @"6.2.162";
 static NSString * const kTargetPRIRelPath =
@@ -89,7 +88,7 @@ static NSString *SA_ErrStr(int e) {
 }
 
 // 读取并强校验 App 内置官方素材：区分「缺失/不可读」「空文件」「长度/SHA 不符」，绝不放宽校验
-static NSData *SA_LoadAndVerifyBundledAsset(NSString *filename, NSString *expectedSHA, NSString **errOut) {
+NSData *SA_LoadAndVerifyBundledAsset(NSString *filename, NSString *expectedSHA, NSString **errOut) {
     NSString *bundlePath = [NSBundle mainBundle].bundlePath ?: @"";
     NSString *srcPath = [bundlePath stringByAppendingPathComponent:filename ?: @""];
     NSString *tip = @"请从官方 GitHub Release 重新下载未签名 IPA 并用常用自签工具重签，勿使用第三方二改/代签包";
@@ -583,24 +582,21 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
 
 #pragma mark - StandaloneEngine
 
-@interface StandaloneEngine ()
-@property (nonatomic, assign) BOOL usbTaskRunning;
-@property (nonatomic, strong) NSString *lastUsbTaskId;
-@property (nonatomic, strong) NSTimer *usbTimer;
-@property (nonatomic, copy) void (^logHandler)(NSString *message);
-- (void)pollUsbTaskTick;
-- (NSArray<NSDictionary *> *)bundledAssetsSpecForCarrierType:(NSString *)type;
-- (NSDictionary *)officialBaseDictForCarrierType:(NSString *)type;
-- (BOOL)restoreLastSnapshotWithError:(NSError **)error;
-- (BOOL)restoreFromSnapshotDirUnlocked:(NSString *)baseDir error:(NSError **)error;
-- (BOOL)installOtherCarrierForSlot:(NSString *)s carrierType:(NSString *)cType error:(NSError **)error;
-- (void)writeCreatedFiles:(NSArray *)cf dirs:(NSArray *)cd toSnapshotDir:(NSString *)dir mergeWithBaseline:(BOOL)merge;
-@property (nonatomic, strong) NSLock *opLock;
-@property (nonatomic, strong) NSMutableArray<NSString *> *runtimeCreatedFiles;
-@property (nonatomic, strong) NSMutableArray<NSString *> *runtimeCreatedDirs;
-@end
-
 @implementation StandaloneEngine
+
++ (NSString *)appVersionShort {
+    NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    return v.length ? v : @"1.4.5";
+}
+
++ (NSString *)appBuildString {
+    NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
+    return b.length ? b : @"18";
+}
+
++ (NSString *)appVersionDisplay {
+    return [NSString stringWithFormat:@"%@ (%@)", [self appVersionShort], [self appBuildString]];
+}
 
 + (instancetype)sharedEngine {
     static StandaloneEngine *s;
@@ -1574,7 +1570,7 @@ static BOOL SA_CopyDirTree(NSString *src, NSString *dst, NSMutableArray<NSString
 
     NSMutableDictionary *manifest = [@{
         @"version": @6,
-        @"app_version": @"1.4.3 (17)",
+        @"app_version": [StandaloneEngine appVersionDisplay],
         @"date": [[NSDate date] description],
         @"dirs": mDirs,
         @"links": mLinks,
@@ -2918,7 +2914,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
         @"manual_ts": @(now.timeIntervalSince1970),
         @"manual_created_at": SA_FormatBackupStamp(now, NO),
         @"manual_note": trimmedNote,
-        @"manual_app_version": @"1.4.3 (17)"
+        @"manual_app_version": [StandaloneEngine appVersionDisplay]
     };
 
     if (![self recordSnapshotForDirs:dirs links:links overlays:overlays extraFiles:extraFiles metadata:meta backupDir:destDir]) {
@@ -3288,28 +3284,6 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
     return YES;
 }
 
-// 一键核验 App 内置 27 项官方素材完整性（区分缺失/空文件/哈希不符）
-- (NSDictionary *)verifyBundledAssets {
-    NSUInteger okCnt = 0, failCnt = 0;
-    NSMutableArray<NSString *> *failLines = [NSMutableArray array];
-    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"telecom"]) {
-        for (NSDictionary *item in [self bundledAssetsSpecForCarrierType:ct]) {
-            NSString *ae = nil;
-            if (SA_LoadAndVerifyBundledAsset(item[@"src"], item[@"sha"], &ae)) {
-                okCnt++;
-            } else {
-                failCnt++;
-                [failLines addObject:[NSString stringWithFormat:@"[%@] %@", [self carrierTitleForType:ct], ae ?: item[@"src"]]];
-            }
-        }
-    }
-    NSString *summary = (failCnt == 0)
-        ? [NSString stringWithFormat:@"安装包自检通过 ✅\n四家共 %lu 项内置官方素材全部完整且 SHA-256 一致。", (unsigned long)okCnt]
-        : [NSString stringWithFormat:@"检测到 %lu 项内置素材异常 ❌（通过 %lu 项）：\n%@",
-           (unsigned long)failCnt, (unsigned long)okCnt, [failLines componentsJoinedByString:@"\n"]];
-    return @{@"ok": @(failCnt == 0), @"passed": @(okCnt), @"failed": @(failCnt), @"errors": failLines, @"summary": summary};
-}
-
 // 清理旧的自动快照（install_* 与 pre_restore_*），始终保留 original_baseline、全部手动备份与最近 keepCount 份自动快照
 - (NSDictionary *)cleanupOldAutoBackupsKeepRecent:(NSUInteger)keepCount error:(NSError **)error {
     NSLock *opLockRef = _opLock;
@@ -3634,7 +3608,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     @try {
         NSDictionary *info = [self carrierInfoForSlot:s forcedType:cType];
         NSArray *spec = [self bundledAssetsSpecForCarrierType:cType];
-        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 方案（v1.4.3 build 17）══", info[@"title"], s];
+        [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 方案（v%@ build %@）══", info[@"title"], s, [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
         [self log:@"开源免费 (GPL-3.0-or-later) · 作者 biglod <biglod@163.com> · https://github.com/biglod/iphone18promax5ga"];
 
         if (![@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] || spec.count == 0) {
@@ -4115,7 +4089,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     uname(&un);
     NSDateFormatter *df = [[NSDateFormatter alloc] init];
     df.dateFormat = @"yyyy-MM-dd HH:mm:ss";
-    [r appendFormat:@"══ 运营商5GA助手 1.4.3 (build 17) 明文深度体检报告 ══\n"];
+    [r appendFormat:@"══ 运营商5GA助手 %@ (build %@) 明文深度体检报告 ══\n", [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
     [r appendFormat:@"开源免费 (GPL-3.0-or-later) · 作者 biglod <biglod@163.com> · https://github.com/biglod/iphone18promax5ga\n"];
     [r appendFormat:@"时间：%@\n设备硬件代号：%s\n系统目录提权：%@\n\n",
         [df stringFromDate:[NSDate date]], un.machine, granted ? @"已申请基础授权（成功）" : @"未提权/基础授权未通过"];
@@ -4251,91 +4225,6 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         [full writeToFile:[docs stringByAppendingPathComponent:@"deep_diag_latest.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     }
     return @{@"ok": @YES, @"granted": @(granted), @"report_text": full};
-}
-
-#pragma mark - USB 数据线电脑指令轮询（Documents/task.json -> Documents/result.json）
-
-- (void)startUsbPolling {
-    if ([NSThread isMainThread]) {
-        if (self.usbTimer) return;
-        __weak typeof(self) ws = self;
-        self.usbTimer = [NSTimer scheduledTimerWithTimeInterval:1.2 repeats:YES block:^(NSTimer * _) {
-            [ws pollUsbTaskTick];
-        }];
-        [[NSRunLoop mainRunLoop] addTimer:self.usbTimer forMode:NSRunLoopCommonModes];
-    } else {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self startUsbPolling]; });
-    }
-}
-
-- (void)pollUsbTaskTick {
-    if (self.usbTaskRunning) return;
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    if (!docs.length) return;
-    NSString *taskPath = [docs stringByAppendingPathComponent:@"task.json"];
-    NSData *td = [NSData dataWithContentsOfFile:taskPath];
-    if (!td.length) return;
-    NSDictionary *task = [NSJSONSerialization JSONObjectWithData:td options:0 error:nil];
-    if (![task isKindOfClass:[NSDictionary class]]) return;
-    NSString *tid = [task[@"id"] isKindOfClass:[NSString class]] ? task[@"id"] : nil;
-    if (!tid.length || [tid isEqualToString:self.lastUsbTaskId]) return;
-
-    NSString *op = [task[@"op"] isKindOfClass:[NSString class]] ? task[@"op"] : @"status";
-    NSString *slot = [task[@"slot"] isKindOfClass:[NSString class]] ? task[@"slot"] : @"1";
-    NSString *ct = [task[@"carrier_type"] isKindOfClass:[NSString class]] ? task[@"carrier_type"] : nil;
-
-    // 消费即移除 task.json：避免 App 重启后重复执行旧的 install/restore 指令
-    [[NSFileManager defaultManager] removeItemAtPath:taskPath error:nil];
-    self.usbTaskRunning = YES;
-    self.lastUsbTaskId = tid;
-    [self log:@"📱 收到电脑 USB 指令：op=%@, id=%@", op, tid];
-
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        NSMutableDictionary *res = [NSMutableDictionary dictionary];
-        res[@"id"] = tid;
-        res[@"op"] = op;
-        NSDateFormatter *df = [[NSDateFormatter alloc] init];
-        df.dateFormat = @"HH:mm:ss";
-        res[@"finished_at"] = [df stringFromDate:[NSDate date]];
-        @try {
-            if ([op isEqualToString:@"diag"] || [op isEqualToString:@"deep_diag"]) {
-                BOOL doGrant = task[@"grant"] ? [task[@"grant"] boolValue] : YES;
-                NSDictionary *dr = [self deepDiagnosticSnapshotGrant:doGrant];
-                res[@"ok"] = @YES;
-                res[@"report_text"] = dr[@"report_text"] ?: @"";
-            } else if ([op isEqualToString:@"status"]) {
-                BOOL doGrant = task[@"grant"] ? [task[@"grant"] boolValue] : NO;
-                NSDictionary *st = doGrant ? [self statusWithSystemGrantForSlot:slot carrierType:ct] : [self statusWithSlot:slot carrierType:ct];
-                res[@"ok"] = st[@"ok"] ?: @NO;
-                res[@"report_text"] = st[@"report_text"] ?: st[@"summary"] ?: @"";
-            } else if ([op isEqualToString:@"install"]) {
-                NSError *e = nil;
-                BOOL ok = [self installForSlot:slot carrierType:ct error:&e];
-                res[@"ok"] = @(ok);
-                if (e) res[@"error"] = e.localizedDescription ?: @"未知错误";
-                res[@"report_text"] = ok ? @"USB 远程写入成功，请手动关机再开机生效。" : (e.localizedDescription ?: @"USB 远程写入未完成");
-            } else if ([op isEqualToString:@"restore"]) {
-                NSError *e = nil;
-                BOOL ok = [self restoreForSlot:slot carrierType:ct error:&e];
-                res[@"ok"] = @(ok);
-                if (e) res[@"error"] = e.localizedDescription ?: @"未知错误";
-                res[@"report_text"] = ok ? @"USB 远程单卡隔离恢复成功（另一张卡未改动），请手动关机再开机。" : (e.localizedDescription ?: @"USB 远程恢复未完成");
-            } else {
-                res[@"ok"] = @NO;
-                res[@"error"] = [NSString stringWithFormat:@"不支持的 op：%@", op];
-            }
-        } @catch (NSException *ex) {
-            res[@"ok"] = @NO;
-            res[@"error"] = [NSString stringWithFormat:@"执行异常：%@", ex.reason ?: @""];
-        }
-
-        NSData *outJ = [NSJSONSerialization dataWithJSONObject:res options:NSJSONWritingPrettyPrinted error:nil];
-        if (outJ) [outJ writeToFile:[docs stringByAppendingPathComponent:@"result.json"] atomically:YES];
-        self.usbTaskRunning = NO;
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [[NSNotificationCenter defaultCenter] postNotificationName:kSAUsbDoneNotif object:res];
-        });
-    });
 }
 
 @end
