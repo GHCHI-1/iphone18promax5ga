@@ -21,7 +21,7 @@
 
 | 版本 | 状态 | 源码提交时间（UTC+8） | Commit SHA | GitHub Release 发布时间（UTC+8） | 安装包名称 / 大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **v1.4.5 (build 18)** | 正式 Release（最新） | `2026-12-29 11:25:24` | [`7724c5f`](https://github.com/biglod/iphone18promax5ga/commit/7724c5f960f01f35dd6496e3962ea32f1ea17a8d) | `2026-12-29 11:27:34` | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`895,022` B） | `c5f259f267fe5ee00963f5fe8d0c0f64d6d59968b892f09fe716b9b14ee3a400` |
+| **v1.4.5 (build 18)** | 正式 Release（最新，已热更新） | `2026-12-29 11:33:18` | [`2c2e0e9`](https://github.com/biglod/iphone18promax5ga/commit/2c2e0e98094c0d8e5f774cf95220ae11f2266ca9) | `2026-12-29 11:27:34`（资产 `12:07:24` 替换） | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`895,589` B） | `4b438b6622d4a97e0def5246b188432496c374a02cb9489a58eafd7b33d92257` |
 | **v1.4.3 (build 17)** | 正式 Release | `2026-12-29 00:29:28` | [`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56) | `2026-12-29 00:31:18` | `Operator5GA_1.4.3_b17_unsigned.ipa`（`613,722` B） | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
 | **v1.4.2 (build 16)** | 正式 Release | `2026-12-28 17:27:12` | [`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c) | `2026-12-28 21:00:24` | `Operator5GA_1.4.2_b16_unsigned.ipa`（`598,128` B） | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
 | **v1.4.1 (build 15)** | 正式 Release | `2026-12-28 13:02:54` | [`efb6b2b`](https://github.com/biglod/iphone18promax5ga/commit/efb6b2b625c85a0db648d1dcb3aca8e47c55fd81) | `2026-12-28 13:03:10` | `Operator5GA_1.4.1_b15_unsigned.ipa`（`571,157` B） | `fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16` |
@@ -33,7 +33,7 @@
 
 > 注：`v1.3.1` 与 `v1.3.2` 保留为原始 Git 源码提交记录，未补打伪造日期的历史 Tag。
 
-## 3. 完整提交历史（按时间正序，截至 `7724c5f`）
+## 3. 完整提交历史（按时间正序，截至 `2c2e0e9`）
 
 | # | 提交时间（UTC+8） | Commit | 作者 | 摘要 |
 | --- | --- | --- | --- | --- |
@@ -74,6 +74,8 @@
 | 35 | `2026-12-29 11:05:43` | `f11df42` | `biglod` | feat(v1.4.5): split UI/engine modules, Light/Dark/Tinted icons, zero-flash launch screen, bg log tail & highlighting, modern backup cells, dynamic version |
 | 36 | `2026-12-29 11:11:55` | `8be7558` | `biglod` | fix(preview): use CGAffineTransform struct literals to avoid linking CoreGraphics |
 | 37 | `2026-12-29 11:25:24` | `7724c5f` | `biglod` | release: v1.4.5 (build 18) iOS 26.5 Liquid Glass, split modules, Light/Dark/Tinted icons, bg log tail & highlighting |
+| 38 | `2026-12-29 11:28:33` | `57e03d2` | `biglod` | docs: update README and release timeline for v1.4.5 (build 18) Release |
+| 39 | `2026-12-29 11:33:18` | `2c2e0e9` | `biglod` | fix(v1.4.5): detect SIM-sticker long carrier bundle names (46011..._ID-...) and move category decls to clear warnings |
 
 ## 4. 可核验的内嵌版权标识（自 `a2207fb` / `v1.4.2` 起）
 

@@ -21,7 +21,9 @@
 - **日志性能与并发修复**：`LogsViewController` 改为后台串行队列尾读（上限 256 KB，校验大小与 mtime 未变跳过重绘）；USB `task.json` 轮询改至后台 `QOS_CLASS_UTILITY` 队列并在 App 进后台时自动暂停、回前台恢复；主页合并开启/恢复流程为统一 `runSlotOperation:`（全程 `weakSelf`，消除强引用捕获）。
 - **声明与死代码清理**：移除全仓 `LockIPCC` 引用（含随包 `NOTICE.txt` 与 App 内声明弹窗）；修正 `CBNTrace.m` 旧名 `广电5GA助手` → `运营商5GA助手` 及空日志提示「生成体检」→「体检」；清理死代码 `g_oldActs`、`CBNCardBg()`、`MKBtn()` 与 macOS 多余的 `-lSystem` 链接参数；版本号统一由 `Info.plist` 动态读取（消除 6 处硬编码）；备份页文件选择器增加运行时 `UTType` 探测；`verify_repo.py` 扩展覆盖全部拆分模块并新增 `LockIPCC` / 旧名回归拦截。
 
-> 说明：因 `actool` 将三套 `1024×1024` 图标编入 `Assets.car`（LZFSE 约 `304 KB`）且含 iPad `76x76@2x` 槽位，包体由 `613 KB` 增至约 `895 KB`（代码本体仅增 `~7 KB`）；后续版本计划启用 `--target-device iphone --optimization space` 进一步瘦身并清理 5 条无害的分类方法声明警告。
+- **卡贴长文件名自动识别修复（同版本资产热更新，commit `2c2e0e9`）**：`carrierTypeForSlotAuto:` 正则放宽至 5 位前缀并兜底读取 `operator_<S>.plist` 与 `Operator/Carrier<S>Bundle.bundle` 软链，解决卡贴自定义长文件名（如 `46011…_ID-…_ID-.bundle`）误判为 `未识别`；新增 `SA_OverlayNameMatchesMCC` 同步兼容共享 Overlay 判断；分类声明归位后 `CBN5GTool/*.m` 零编译警告。
+
+> 说明：因 `actool` 将三套 `1024×1024` 图标编入 `Assets.car`（LZFSE 约 `304 KB`）且含 iPad `76x76@2x` 槽位，包体由 `613 KB` 增至约 `895 KB`（代码本体仅增 `~7 KB`）；后续版本计划启用 `--target-device iphone --optimization space` 进一步无损瘦身。
 
 ## [1.4.3] (build 17) - 2026-12-29
 
