@@ -13,6 +13,7 @@
   - **硬拦截（`blocked`）**：`iPhone17,5`（16e C1）、`iPhone18,4`（iPhone Air C1X）、`iPhone19,2`（18 Pro C2）、iPhone 13 及更早与其他未核验机型 → 硬拦截写入、官方兜底与跨机型备份导入。
 - **一屏精简诊断摘要（发微信/酷安不再截断）**：`deepDiagnosticSnapshotGrant:` 顶部生成 15～22 行 `diag_summary_latest.txt`（含机型、iOS 版本、X80 兼容性、最近操作结果、双卡 PRI / SA / VoNR / NRCA / `IMSConfig.SIM.CarrierDomain`、目录锁状态、素材自检与备份状态），移除早已废弃为空的 `carrierName` / `SIM MCCMNC` 噪声；详情页精简 `Overlay` 枚举与无关运营商 PRI 列表。
 - **`Assets.car` 无损瘦身**：`scripts/build_ipa_macos.sh` 为 `actool` 增加 `--target-device iphone --optimization space`，剔除多余 iPad 图标槽位并压缩图集。
+- **主页一行机型模式胶囊与分类问题指南**：主页 SIM 卡上方新增液态玻璃单行机型识别胶囊（展示友好机型名如 `iPhone 18 Pro Max` 与三档模式，点击查看板号 / PRI 详情并跳转对应指南或日志）；「问题指南」重构为 `GuideViewController` 分类直达列表（按症状分组，内置「运行 27 项素材自检」「打开系统设置」「前往备份 / 日志」底部快捷按钮），素材异常 / 机型拦截 / 写入失败弹窗均可一键直达对应排查页。
 
 ### 备份 / 恢复与日志重构
 - **统一安全点与双卡同运营商恢复**：主页「恢复配置」`restoreForSlot:` 现于恢复前自动保存 `pre_restore_*` 安全点；双卡同运营商时不再静默跳过共享 Overlay，改为弹出选择「连同双卡共享配置一起恢复（推荐）」或「仅还原当前卡软链」。

@@ -25,14 +25,25 @@
 
 @implementation TextDetailViewController {
     NSString *_contentText;
+    NSString *_actionTitle;
+    void (^_actionHandler)(UIViewController *vc);
     SA_AmbientBackdropView *_backdrop;
 }
 
 - (instancetype)initWithTitle:(NSString *)title reportText:(NSString *)reportText {
+    return [self initWithTitle:title reportText:reportText actionTitle:nil actionHandler:nil];
+}
+
+- (instancetype)initWithTitle:(NSString *)title
+                   reportText:(NSString *)reportText
+                  actionTitle:(nullable NSString *)actionTitle
+                actionHandler:(nullable void (^)(UIViewController *vc))actionHandler {
     self = [super init];
     if (self) {
         self.title = title;
         _contentText = reportText ?: @"";
+        _actionTitle = actionTitle;
+        _actionHandler = [actionHandler copy];
     }
     return self;
 }
@@ -48,7 +59,7 @@
     tv.editable = NO;
     tv.alwaysBounceVertical = YES;
     tv.backgroundColor = [UIColor clearColor];
-    tv.textContainerInset = UIEdgeInsetsMake(18, 18, 32, 18);
+    tv.textContainerInset = UIEdgeInsetsMake(18, 18, (_actionTitle.length ? 88 : 32), 18);
     tv.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:tv];
     [NSLayoutConstraint activateConstraints:@[
@@ -58,6 +69,18 @@
         [tv.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
     ]];
     [self setContentScrollView:tv forEdge:NSDirectionalRectEdgeAll];
+
+    if (_actionTitle.length && _actionHandler) {
+        UIButton *actBtn = MKCfgBtn(_actionTitle, @"arrow.right.circle.fill", YES, CBNBlue(), [UIColor whiteColor], 16);
+        [actBtn.heightAnchor constraintEqualToConstant:48].active = YES;
+        [actBtn addTarget:self action:@selector(onBottomAction) forControlEvents:UIControlEventTouchUpInside];
+        [self.view addSubview:actBtn];
+        [NSLayoutConstraint activateConstraints:@[
+            [actBtn.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:20],
+            [actBtn.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-20],
+            [actBtn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-14]
+        ]];
+    }
 
     NSMutableAttributedString *attr = [[NSMutableAttributedString alloc] init];
     UIFont *titleF = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
@@ -95,6 +118,265 @@
     UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[_contentText] applicationActivities:nil];
     av.popoverPresentationController.barButtonItem = self.navigationItem.rightBarButtonItem;
     [self presentViewController:av animated:YES completion:nil];
+}
+
+- (void)onBottomAction {
+    if (_actionHandler) _actionHandler(self);
+}
+
+@end
+
+#pragma mark - 分类问题指南（按症状直达 + 快捷操作按钮）
+
+@implementation GuideViewController {
+    NSString *_initialTopicId;
+    BOOL _didAutoOpen;
+    NSArray<NSDictionary *> *_sections;
+    SA_AmbientBackdropView *_backdrop;
+}
+
+- (instancetype)initWithInitialTopicId:(nullable NSString *)topicId {
+    self = [super initWithStyle:UITableViewStyleInsetGrouped];
+    if (self) {
+        self.title = @"问题指南";
+        _initialTopicId = topicId;
+    }
+    return self;
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+    self.tableView.backgroundColor = [UIColor clearColor];
+    _backdrop = SA_MakeAmbientBackdropView();
+    self.tableView.backgroundView = _backdrop;
+    self.tableView.separatorColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return dark ? [UIColor colorWithWhite:1.0 alpha:0.14] : [UIColor colorWithWhite:0.0 alpha:0.08];
+    }];
+    self.navigationItem.largeTitleDisplayMode = UINavigationItemLargeTitleDisplayModeNever;
+    self.tableView.rowHeight = UITableViewAutomaticDimension;
+    self.tableView.estimatedRowHeight = 62;
+
+    NSDictionary *compat = [[StandaloneEngine sharedEngine] deviceCompatibilityInfo];
+    NSString *curModelLine = [NSString stringWithFormat:@"当前设备：%@（%@）\n当前模式：%@",
+                              compat[@"friendlyName"] ?: compat[@"machine"] ?: @"未知",
+                              compat[@"machine"] ?: @"-",
+                              compat[@"reason"] ?: @"-"];
+
+    _sections = @[
+        @{
+            @"header": @"信号与通话故障",
+            @"items": @[
+                @{
+                    @"id": @"no_5ga",
+                    @"title": @"刷完没生效 / 掉 4G / 无 5GA",
+                    @"sub": @"关机重启、蜂窝选项与基站覆盖",
+                    @"icon": @"antenna.radiowaves.left.and.right",
+                    @"color": CBNBlue(),
+                    @"actionTitle": @"打开本 App 系统设置",
+                    @"actionKind": @"settings",
+                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）→ 选「启用 5G」或「自动 5G」，等 1～2 分钟注册。\n\n## 3. 没有 5GA 标怎么办\n5GA 需要当地基站开通 3CC / 5G-A（如 n41 / n79 多载波聚合）且信号良好；普通 5G 覆盖区只显示 5G 属正常现象。"
+                },
+                @{
+                    @"id": @"no_service",
+                    @"title": @"某张卡突然「无服务」",
+                    @"sub": @"开关号码、卡贴重启或恢复本卡",
+                    @"icon": @"exclamationmark.triangle.fill",
+                    @"color": [UIColor systemOrangeColor],
+                    @"actionTitle": @"打开本 App 系统设置",
+                    @"actionKind": @"settings",
+                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：设置 → 蜂窝网络 → 对应号码 → 关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复配置」，关机等 10 秒再开机。"
+                },
+                @{
+                    @"id": @"no_call",
+                    @"title": @"能上网但打不了电话",
+                    @"sub": @"VoLTE / VoNR 与 PLMN 归属域",
+                    @"icon": @"phone.down.fill",
+                    @"color": [UIColor systemRedColor],
+                    @"actionTitle": @"",
+                    @"actionKind": @"",
+                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认请先用「自动」模式重新写入并关机重启（已移除移动/联通硬编码 CarrierDomain）。\n• 仍打不了：点卡片右上角「更改」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
+                },
+                @{
+                    @"id": @"dual_sim",
+                    @"title": @"双卡通话另一卡无服务 / 30 秒掉网",
+                    @"sub": @"DSDS 硬件机制与允许切换蜂窝数据",
+                    @"icon": @"simcard.2.fill",
+                    @"color": [UIColor systemTealColor],
+                    @"actionTitle": @"",
+                    @"actionKind": @"",
+                    @"body": @"# 双卡通话异常说明\n\n## 1. DSDS 单通机制\niPhone 是双卡双待单通：一张卡通话占住射频时，另一张卡无信号或约 20～30 秒变无服务属正常硬件限制，挂断几秒后自动恢复。\n\n## 2. 必开选项\n设置 → 蜂窝网络 → 蜂窝数据 → 开启「允许切换蜂窝数据」，否则非数据卡通话时两边都会断网，也更容易弹出无法上网提示。\n\n## 3. VoNR 回退\n若电信 / 联通通话时仍断网或挂断后长期无服务，可在「语音与数据」里关闭「独立 5G 语音（VoNR）」回退 VoLTE（保留 5G/5GA 上网）。"
+                }
+            ]
+        },
+        @{
+            @"header": @"签名、报错与卡贴",
+            @"items": @[
+                @{
+                    @"id": @"signing",
+                    @"title": @"签名到期 / 素材异常 / 哈希报错",
+                    @"sub": @"重签不影响已生效配置，可一键自检",
+                    @"icon": @"checkmark.shield.fill",
+                    @"color": CBNGreen(),
+                    @"actionTitle": @"一键运行 27 项素材自检",
+                    @"actionKind": @"verify_assets",
+                    @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示 unicom_pri.der.pri 等哈希校验失败\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
+                },
+                @{
+                    @"id": @"sticker",
+                    @"title": @"卡贴菜单改不动配置",
+                    @"sub": @"防回写锁说明与解锁步骤",
+                    @"icon": @"lock.fill",
+                    @"color": [UIColor systemIndigoColor],
+                    @"actionTitle": @"",
+                    @"actionKind": @"",
+                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或重新解锁时，先回本 App 主页对那张卡点「恢复配置」（会自动解锁目录为 0755），再进卡贴菜单操作。"
+                }
+            ]
+        },
+        @{
+            @"header": @"机型、备份与日志",
+            @"items": @[
+                @{
+                    @"id": @"models",
+                    @"title": @"支持机型与三档模式说明",
+                    @"sub": @"X80 完整 / 14-16 兼容 / C1·C1X·C2 拦截",
+                    @"icon": @"iphone",
+                    @"color": CBNBlue(),
+                    @"actionTitle": @"前往运行日志生成摘要",
+                    @"actionKind": @"logs",
+                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入官方 6.2.162 PRI + 完整官方 74.0.2 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
+                },
+                @{
+                    @"id": @"backup",
+                    @"title": @"备份失效 / 重装丢失 / 兜底还原",
+                    @"sub": @"安全点机制、导出与官方纯净底稿",
+                    @"icon": @"clock.arrow.circlepath",
+                    @"color": [UIColor systemOrangeColor],
+                    @"actionTitle": @"前往安全备份与恢复",
+                    @"actionKind": @"backups",
+                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 卸载重装会清空本地备份\n删除 App 或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有备份。重要配置请先导出 .cbnbackup.json 保存。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复配置」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
+                },
+                @{
+                    @"id": @"logs",
+                    @"title": @"怎么导出日志与一屏摘要",
+                    @"sub": @"发微信 / 酷安不截断，一键导出完整包",
+                    @"icon": @"doc.text.magnifyingglass",
+                    @"color": [UIColor systemPurpleColor],
+                    @"actionTitle": @"前往运行日志（摘要）",
+                    @"actionKind": @"logs",
+                    @"body": @"# 怎么导出日志与一屏摘要\n\n## 无需数据线（推荐）\n• 点主页右上角「日志」→ 点上方「体检」，自动生成 15～22 行「摘要」（含机型、模式、双卡 PRI / SA / VoNR / CarrierDomain、锁状态与素材自检）。\n• 发微信 / 酷安直接点「复制」即可不截断。\n• 需要完整日志时，点右上角分享 →「导出完整诊断包（推荐）」。\n\n## 数据线 USB 通道\n连接电脑并保持 App 在前台亮屏，可读取 Documents/engine_log.txt 与 deep_diag_latest.txt。"
+                }
+            ]
+        }
+    ];
+}
+
+- (void)viewDidAppear:(BOOL)animated {
+    [super viewDidAppear:animated];
+    [_backdrop startAmbientMotion];
+    if (_initialTopicId.length && !_didAutoOpen) {
+        _didAutoOpen = YES;
+        for (NSDictionary *sec in _sections) {
+            for (NSDictionary *item in sec[@"items"]) {
+                if ([item[@"id"] isEqualToString:_initialTopicId]) {
+                    [self openTopic:item];
+                    return;
+                }
+            }
+        }
+    }
+}
+
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    [_backdrop stopAmbientMotion];
+}
+
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return _sections.count; }
+
+- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
+    return _sections[section][@"header"];
+}
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    return [(NSArray *)_sections[section][@"items"] count];
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"GuideCell"];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"GuideCell"];
+    NSDictionary *item = _sections[indexPath.section][@"items"][indexPath.row];
+
+    UIListContentConfiguration *cfg = [UIListContentConfiguration subtitleCellConfiguration];
+    cfg.textToSecondaryTextVerticalPadding = 2.0;
+    cfg.imageProperties.reservedLayoutSize = CGSizeMake(24, 24);
+    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIFontWeightSemibold];
+    cfg.image = [UIImage systemImageNamed:item[@"icon"] withConfiguration:ic];
+    cfg.imageProperties.tintColor = item[@"color"];
+    cfg.text = item[@"title"];
+    cfg.textProperties.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    cfg.textProperties.color = CBNInk();
+    cfg.secondaryText = item[@"sub"];
+    cfg.secondaryTextProperties.font = [UIFont systemFontOfSize:12 weight:UIFontWeightRegular];
+    cfg.secondaryTextProperties.color = CBNSub();
+    cfg.secondaryTextProperties.numberOfLines = 1;
+    cell.contentConfiguration = cfg;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    return cell;
+}
+
+- (void)tableView:(UITableView *)tableView willDisplayCell:(UITableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath {
+    cell.backgroundColor = SA_GlassTableCellBg();
+    UIView *selBg = [[UIView alloc] init];
+    selBg.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *tc) {
+        BOOL dark = (tc.userInterfaceStyle == UIUserInterfaceStyleDark);
+        return dark ? [UIColor colorWithWhite:1.0 alpha:0.18] : [UIColor colorWithWhite:0.0 alpha:0.06];
+    }];
+    cell.selectedBackgroundView = selBg;
+}
+
+- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
+    [tableView deselectRowAtIndexPath:indexPath animated:YES];
+    [self openTopic:_sections[indexPath.section][@"items"][indexPath.row]];
+}
+
+- (void)openTopic:(NSDictionary *)item {
+    NSString *actTitle = item[@"actionTitle"];
+    NSString *actKind = item[@"actionKind"];
+    void (^handler)(UIViewController *) = nil;
+    if (actTitle.length && actKind.length) {
+        handler = ^(UIViewController *vc) {
+            if ([actKind isEqualToString:@"settings"]) {
+                NSURL *u = [NSURL URLWithString:UIApplicationOpenSettingsURLString];
+                if (u) [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
+            } else if ([actKind isEqualToString:@"verify_assets"]) {
+                __weak UIViewController *wvc = vc;
+                dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+                    NSDictionary *res = [[StandaloneEngine sharedEngine] verifyBundledAssets];
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        UIViewController *s = wvc;
+                        if (!s) return;
+                        UIAlertController *a = [UIAlertController alertControllerWithTitle:([res[@"ok"] boolValue] ? @"内置素材完整" : @"检测到素材异常")
+                                                                                  message:(res[@"summary"] ?: @"无结果")
+                                                                           preferredStyle:UIAlertControllerStyleAlert];
+                        [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
+                        [s presentViewController:a animated:YES completion:nil];
+                    });
+                });
+            } else if ([actKind isEqualToString:@"backups"]) {
+                [vc.navigationController pushViewController:[[BackupManagerViewController alloc] init] animated:YES];
+            } else if ([actKind isEqualToString:@"logs"]) {
+                [vc.navigationController pushViewController:[[LogsViewController alloc] init] animated:YES];
+            }
+        };
+    }
+    TextDetailViewController *dvc = [[TextDetailViewController alloc] initWithTitle:item[@"title"]
+                                                                         reportText:item[@"body"]
+                                                                        actionTitle:(actTitle.length ? actTitle : nil)
+                                                                      actionHandler:handler];
+    [self.navigationController pushViewController:dvc animated:YES];
 }
 
 @end
@@ -472,7 +754,9 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         BOOL trunc = NO;
         NSString *raw = SA_ReadFileTailUTF8(path, 256 * 1024, &sz, NULL, &trunc);
         if (!raw.length) {
-            raw = @"（暂无内容，执行一次操作或点「体检」后这里会有记录）";
+            raw = (idx == 0)
+                ? @"（暂无一屏摘要，点上方「体检」即可自动生成，发微信 / 酷安不截断）"
+                : @"（暂无内容，执行一次操作或点「体检」后这里会有记录）";
         } else if (trunc) {
             raw = [@"（文件较大，仅预览末尾 256 KB；点右上角分享可导出完整文件）\n\n" stringByAppendingString:raw];
         }

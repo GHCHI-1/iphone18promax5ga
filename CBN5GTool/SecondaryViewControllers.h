@@ -21,6 +21,14 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface TextDetailViewController : UIViewController
 - (instancetype)initWithTitle:(NSString *)title reportText:(NSString *)reportText;
+- (instancetype)initWithTitle:(NSString *)title
+                   reportText:(NSString *)reportText
+                  actionTitle:(nullable NSString *)actionTitle
+                actionHandler:(nullable void (^)(UIViewController *vc))actionHandler;
+@end
+
+@interface GuideViewController : UITableViewController
+- (instancetype)initWithInitialTopicId:(nullable NSString *)topicId;
 @end
 
 @interface DonateViewController : UIViewController

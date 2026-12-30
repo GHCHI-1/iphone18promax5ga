@@ -588,6 +588,41 @@ static NSString *SA_MachineIdentifier(void) {
     return [NSString stringWithUTF8String:un.machine] ?: @"";
 }
 
+static NSString *SA_FriendlyDeviceName(NSString *machine) {
+    if (!machine.length) return @"未知机型";
+    static NSDictionary<NSString *, NSString *> *map = nil;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        map = @{
+            @"iPhone14,2": @"iPhone 13 Pro",
+            @"iPhone14,3": @"iPhone 13 Pro Max",
+            @"iPhone14,4": @"iPhone 13 mini",
+            @"iPhone14,5": @"iPhone 13",
+            @"iPhone14,6": @"iPhone SE (3rd)",
+            @"iPhone14,7": @"iPhone 14",
+            @"iPhone14,8": @"iPhone 14 Plus",
+            @"iPhone15,2": @"iPhone 14 Pro",
+            @"iPhone15,3": @"iPhone 14 Pro Max",
+            @"iPhone15,4": @"iPhone 15",
+            @"iPhone15,5": @"iPhone 15 Plus",
+            @"iPhone16,1": @"iPhone 15 Pro",
+            @"iPhone16,2": @"iPhone 15 Pro Max",
+            @"iPhone17,1": @"iPhone 16 Pro",
+            @"iPhone17,2": @"iPhone 16 Pro Max",
+            @"iPhone17,3": @"iPhone 16",
+            @"iPhone17,4": @"iPhone 16 Plus",
+            @"iPhone17,5": @"iPhone 16e",
+            @"iPhone18,1": @"iPhone 17 Pro",
+            @"iPhone18,2": @"iPhone 17 Pro Max",
+            @"iPhone18,3": @"iPhone 17",
+            @"iPhone18,4": @"iPhone Air",
+            @"iPhone19,2": @"iPhone 18 Pro",
+            @"iPhone19,3": @"iPhone 18 Pro Max"
+        };
+    });
+    return map[machine] ?: machine;
+}
+
 static BOOL SA_TextContainsOwnBundle(NSString *s) {
     if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
     for (NSString *ob in @[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"Telecom5GA.bundle"]) {
@@ -800,6 +835,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         @"compatible": @(compatible),
         @"canUseOfficialFallback": @(canFallback),
         @"machine": machine,
+        @"friendlyName": SA_FriendlyDeviceName(machine),
         @"boardHint": boardHint,
         @"priVersion": priVer,
         @"priName": priName,
@@ -4678,11 +4714,13 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSString *nowStr = [df stringFromDate:[NSDate date]];
     NSDictionary *compat = [self deviceCompatibilityWithGrant:NO];
     NSString *machine = compat[@"machine"] ?: SA_MachineIdentifier();
+    NSString *friendly = compat[@"friendlyName"] ?: machine;
     NSString *iosVer = UIDevice.currentDevice.systemVersion ?: @"?";
 
     NSMutableString *sum = [NSMutableString string];
     [sum appendFormat:@"【5GA助手 v%@ (%@) 一屏摘要】%@\n", [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString], nowStr];
-    [sum appendFormat:@"机型：%@ · iOS %@ · 授权：%@\n", machine, iosVer, granted ? @"成功" : @"未通过"];
+    NSString *mLine = [friendly isEqualToString:machine] ? machine : [NSString stringWithFormat:@"%@ (%@)", friendly, machine];
+    [sum appendFormat:@"机型：%@ · iOS %@ · 授权：%@\n", mLine, iosVer, granted ? @"成功" : @"未通过"];
     NSString *compatMode = compat[@"mode"] ?: @"blocked";
     NSString *compatLine = [compatMode isEqualToString:@"x80_full"] ? @"✅ X80 完整模式"
                          : ([compatMode isEqualToString:@"legacy_overlay_only"] ? @"⚠️ 老高通兼容模式（保留原生 PRI，仅改 Overlay）"

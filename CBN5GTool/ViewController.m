@@ -66,6 +66,9 @@
     BOOL _assetCheckDone;
     NSTimer *_statusTimer;
     UILabel *_backupSubLabel;
+    UIImageView *_deviceIconView;
+    UILabel *_deviceModeLabel;
+    NSDictionary *_lastCompat;
 }
 
 - (void)viewDidLoad {
@@ -120,7 +123,10 @@
                 dispatch_async(dispatch_get_main_queue(), ^{
                     ViewController *sMain = ws;
                     if (!sMain) return;
-                    [sMain showAlert:@"检测到安装包异常" msg:(assetRes[@"summary"] ?: @"请从官方 GitHub Release 重新下载自签。")];
+                    [sMain showAlert:@"检测到安装包异常"
+                                 msg:(assetRes[@"summary"] ?: @"请从官方 GitHub Release 重新下载自签。")
+                         actionTitle:@"查看排查"
+                       actionHandler:^{ [ws openGuideTopic:@"signing"]; }];
                 });
             }
         }
@@ -213,6 +219,10 @@
         [_rootStack.leadingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.leadingAnchor constant:16],
         [_rootStack.trailingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.trailingAnchor constant:-16]
     ]];
+
+    UIView *devicePill = [self buildDeviceModePill];
+    [_rootStack addArrangedSubview:devicePill];
+    [self applyCompatInfo:[eng deviceCompatibilityInfo]];
 
     _box1 = [self buildOneCardView:@"1"];
     _box2 = [self buildOneCardView:@"2"];
@@ -491,12 +501,14 @@
         } @catch (__unused NSException *e) {}
         self.lastGrantOK = accessOK;
 
+        NSDictionary *compatNow = [eng deviceCompatibilityInfo];
         __weak typeof(self) ws = self;
         dispatch_async(dispatch_get_main_queue(), ^{
             ViewController *s = ws;
             if (!s) return;
             s->_refreshInFlight = NO;
             if (s->_isBusy) return;
+            if (compatNow) [s applyCompatInfo:compatNow];
             if (st1) [s applyStatus:st1 toSlot:@"1"];
             if (st2) [s applyStatus:st2 toSlot:@"2"];
         });
@@ -731,8 +743,11 @@
     if (_isBusy) return;
     NSDictionary *compat = [eng deviceCompatibilityInfo];
     if (![compat[@"compatible"] boolValue]) {
+        __weak typeof(self) ws = self;
         [self showAlert:@"当前机型暂不支持"
-                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非支持基带机型"]];
+                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非支持基带机型"]
+            actionTitle:@"查看支持机型"
+          actionHandler:^{ [ws openGuideTopic:@"models"]; }];
         return;
     }
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
@@ -850,7 +865,10 @@
                     } else if (isRestore) {
                         [sMain showAlert:@"恢复未执行" msg:[NSString stringWithFormat:@"未取得读写权限（%@），手机配置未改动。请稍等重试或重启手机。", stTxt]];
                     } else {
-                        [sMain showAlert:@"未取得读写权限" msg:[NSString stringWithFormat:@"手机配置未被改动。\n\n状态：%@\n\n建议：保持前台亮屏、退出后台同类工具，稍等 10 秒重试或重启一次手机；仍卡住请点「日志 → 摘要」分享排查。", stTxt]];
+                        [sMain showAlert:@"未取得读写权限"
+                                     msg:[NSString stringWithFormat:@"手机配置未被改动。\n\n状态：%@\n\n建议：保持前台亮屏、退出后台同类工具，稍等 10 秒重试或重启一次手机；仍卡住请点「查看日志摘要」排查。", stTxt]
+                             actionTitle:@"查看日志摘要"
+                           actionHandler:^{ [ws onOpenLogs]; }];
                     }
                 });
                 return;
@@ -883,14 +901,19 @@
                         [sMain showAlert:(includeShared ? @"本卡与共享配置已恢复" : @"本卡已恢复原生配置")
                                      msg:[NSString stringWithFormat:@"卡 %@ 已还原，并已自动保存 pre_restore_* 安全点。\n\n请【手动关机再开机】生效。", slot]];
                     } else {
-                        [sMain showAlert:@"恢复未完成" msg:(reason.length ? reason : @"未找到本卡备份，或权限未就绪。")];
+                        [sMain showAlert:@"恢复未完成"
+                                     msg:(reason.length ? reason : @"未找到本卡备份，或权限未就绪。")
+                             actionTitle:@"查看日志摘要"
+                           actionHandler:^{ [ws onOpenLogs]; }];
                     }
                 } else if (ok) {
                     [sMain showAlert:[NSString stringWithFormat:@"卡 %@ 写入成功", slot]
                                  msg:@"配置已写入并锁定。\n\n请【手动关机】等全黑 10 秒后再开机，并在「语音与数据」选「启用 5G」或「自动 5G」，等待约 1 分钟。"];
                 } else {
                     [sMain showAlert:@"写入未完成"
-                                 msg:[NSString stringWithFormat:@"原因：%@\n\n如提示已恢复原状则配置未被改坏。可点右上角「日志」分享排查。", reason.length ? reason : @"未知原因"]];
+                                 msg:[NSString stringWithFormat:@"原因：%@\n\n如提示已恢复原状则配置未被改坏。可点「查看日志摘要」分享排查。", reason.length ? reason : @"未知原因"]
+                         actionTitle:@"查看日志摘要"
+                       actionHandler:^{ [ws onOpenLogs]; }];
                 }
             });
         } @catch (NSException *ex) {
@@ -946,9 +969,107 @@
     [self.navigationController pushViewController:vc animated:YES];
 }
 
+- (UIView *)buildDeviceModePill {
+    SA_GlassCard *pill = [[SA_GlassCard alloc] initWithRadius:18.0 interactive:YES];
+    pill.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *cv = pill.contentView;
+
+    UIImageView *iv = [[UIImageView alloc] init];
+    iv.contentMode = UIViewContentModeScaleAspectFit;
+    iv.userInteractionEnabled = NO;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    _deviceIconView = iv;
+
+    UILabel *lbl = MKLabel(@"正在检测机型…", 13, UIFontWeightSemibold, CBNInk());
+    lbl.numberOfLines = 1;
+    lbl.lineBreakMode = NSLineBreakByTruncatingTail;
+    lbl.userInteractionEnabled = NO;
+    _deviceModeLabel = lbl;
+
+    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIFontWeightSemibold];
+    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
+    arrow.tintColor = [UIColor tertiaryLabelColor];
+    arrow.contentMode = UIViewContentModeScaleAspectFit;
+    arrow.userInteractionEnabled = NO;
+    arrow.translatesAutoresizingMaskIntoConstraints = NO;
+
+    for (UIView *v in @[iv, lbl, arrow]) [cv addSubview:v];
+    [NSLayoutConstraint activateConstraints:@[
+        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:40],
+        [iv.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:14],
+        [iv.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [iv.widthAnchor constraintEqualToConstant:17],
+        [iv.heightAnchor constraintEqualToConstant:17],
+        [lbl.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:8],
+        [lbl.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-8],
+        [arrow.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-14],
+        [arrow.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [arrow.widthAnchor constraintEqualToConstant:10]
+    ]];
+
+    pill.userInteractionEnabled = YES;
+    [pill addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onTapDevicePill)]];
+    pill.accessibilityTraits = UIAccessibilityTraitButton;
+    return pill;
+}
+
+- (void)applyCompatInfo:(NSDictionary *)compat {
+    if (![compat isKindOfClass:[NSDictionary class]] || !_deviceModeLabel) return;
+    _lastCompat = compat;
+    NSString *mode = compat[@"mode"] ?: @"blocked";
+    NSString *name = compat[@"friendlyName"] ?: compat[@"machine"] ?: @"未知机型";
+    NSString *sym = @"xmark.octagon.fill";
+    UIColor *col = [UIColor systemRedColor];
+    NSString *badge = @"暂不支持";
+    if ([mode isEqualToString:@"x80_full"]) {
+        sym = @"checkmark.seal.fill";
+        col = CBNGreen();
+        badge = @"X80 完整模式";
+    } else if ([mode isEqualToString:@"legacy_overlay_only"]) {
+        sym = @"exclamationmark.triangle.fill";
+        col = [UIColor systemOrangeColor];
+        badge = @"兼容模式（原生 PRI）";
+    }
+    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIFontWeightSemibold];
+    _deviceIconView.image = [UIImage systemImageNamed:sym withConfiguration:ic];
+    _deviceIconView.tintColor = col;
+    _deviceModeLabel.text = [NSString stringWithFormat:@"%@ · %@", name, badge];
+    _deviceModeLabel.textColor = [mode isEqualToString:@"blocked"] ? col : CBNInk();
+}
+
+- (void)onTapDevicePill {
+    NSDictionary *c = _lastCompat ?: [eng deviceCompatibilityInfo];
+    NSString *name = c[@"friendlyName"] ?: @"未知";
+    NSString *machine = c[@"machine"] ?: @"-";
+    NSString *board = [c[@"boardHint"] length] ? c[@"boardHint"] : @"待授权读取";
+    NSString *priV = [c[@"priVersion"] length] ? c[@"priVersion"] : @"默认/未声明";
+    NSString *msg = [NSString stringWithFormat:@"设备：%@（%@）\n板号：%@ · PRI：%@\n\n%@",
+                     name, machine, board, priV, c[@"reason"] ?: @""];
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"机型与基带识别" message:msg preferredStyle:UIAlertControllerStyleAlert];
+    __weak typeof(self) ws = self;
+    [a addAction:[UIAlertAction actionWithTitle:@"查看支持机型" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws openGuideTopic:@"models"];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"查看日志摘要" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        [ws onOpenLogs];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 - (void)showAlert:(NSString *)title msg:(NSString *)msg {
+    [self showAlert:title msg:msg actionTitle:nil actionHandler:nil];
+}
+
+- (void)showAlert:(NSString *)title msg:(NSString *)msg actionTitle:(nullable NSString *)actTitle actionHandler:(nullable void (^)(void))handler {
     UIAlertController *a = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
-    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+    if (actTitle.length && handler) {
+        [a addAction:[UIAlertAction actionWithTitle:actTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+            handler();
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
@@ -1077,43 +1198,12 @@
     [self presentViewController:nav animated:YES completion:nil];
 }
 
+- (void)openGuideTopic:(nullable NSString *)topicId {
+    [self.navigationController pushViewController:[[GuideViewController alloc] initWithInitialTopicId:topicId] animated:YES];
+}
+
 - (void)onOpenGuide {
-    NSString *g = @"# 问题指南\n\n"
-        "## 1. 点「开启 5G/5GA」后必做的一步\n"
-        "写入完成后必须【手动关机再开机】：长按电源键+音量键，滑动关机；等屏幕完全变黑约 10 秒后，再按电源键开机。\n"
-        "只开关飞行模式或重启 SIM 卡不会重读运营商 PRI，往往不生效或很快掉回 4G。\n\n"
-        "## 2. 开机后信号栏怎么设置？\n"
-        "打开「设置 → 蜂窝网络 → 点对应的那张卡 → 蜂窝数据选项（语音与数据）」，选择「启用 5G」或「自动 5G」。\n"
-        "开机后请给手机 1～2 分钟完成网络注册，再看右上角图标。\n\n"
-        "## 3. 有 5G 但没有 5GA，或者显示 5G 后掉回 4G？\n"
-        "• 5GA（5G-Advanced）需要当地基站开通对应运营商的 5GA 频段（例如移动 n41 / n79 多载波聚合）且信号条件良好。如果所在地只有普通 5G 覆盖，显示 5G 属于正常现象。\n"
-        "• 如果开启了却持续掉回 4G：先确认做过完整关机重启；然后在「语音与数据」里切换一次「启用 5G」。\n\n"
-        "## 4. 某张卡突然「无服务」怎么办？\n"
-        "• 第一步：设置 → 蜂窝网络 → 点那张卡 → 关闭再打开「启用此号码」。\n"
-        "• 第二步：设置 → 蜂窝网络 → SIM 卡应用程序（卡贴菜单）→ 点一次「重启 SIM 卡」，等待 10～20 秒。\n"
-        "• 仍不行：回来点对应卡片的「恢复配置」，关机重启还原官方配置。\n\n"
-        "## 5. 能上网但打不了电话（VoLTE / VoNR）怎么办？\n"
-        "• 原理：上网和打电话是两套通道。打电话需要先注册到运营商的 IMS 语音核心网，IMS 归属域与 PLMN（如联通 46001/46009、移动 46000/46002/46008）绑定。若写入的 IMS 归属域与你 SIM 卡真实归属不一致，就会出现能上网但打不了电话。\n"
-        "• 解决办法：新版「自动」模式已对齐官方原生配置，移除了移动（mnc000）和联通（mnc001）的硬编码 CarrierDomain，请先更新后点「开启 5G/5GA」重新写入并关机重启。若仍打不了，点本卡右上角「更改」→「PLMN 归属域」手动切换具体 PLMN（如联通 46001/46009，移动 46000/46002/46004/46007/46008），写入后【关机重启】测试通话。\n"
-        "• 也请确认：该号码本身已开通 VoLTE 高清通话业务，卡贴解锁处于正常状态。\n\n"
-        "## 6. 四家方案、开关与备份恢复说明\n"
-        "• 移动 / 联通 / 电信 / 广电：四家均已打开「独立 5G（SA）」和「独立 5G 语音（VoNR）」开关并保留 5GA（NRCA）标识；广电已补齐完整 IMSConfig 参数。\n"
-        "• 自动兼容多版本 Overlay：除预设 73.0 / 74.0 / 74.0.2 外，还会自动识别当前软链与目录中存在的同运营商版本号（如后续系统升级的新版本）一并同步写入，卡片副行直接显示当前生效版本与锁状态。\n"
-        "• 机型分级策略：iPhone 17 系列与美版 18 Pro Max（X80 基带）走完整 6.2.162 方案；iPhone 14/15/16 高通系列走「老高通兼容模式」（保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关，不支持官方兜底）；16e（C1）、iPhone Air（C1X）、18 Pro（C2）及 13 以下暂拦截。\n"
-        "• 安全备份与恢复：支持备注快照、SHA-256 校验、导出/导入 .cbnbackup.json 与清理旧自动快照（保留基线、全部手动和最近 3 份自动）；重装或换签名工具会清空本地备份，重要配置请先导出。若旧基线被废弃版本污染，X80 机型可使用「官方纯净底稿（兜底）」。\n"
-        "• 卡片「恢复配置」只还原当前这一张卡的软链与配置，不回滚另一张卡的配置内容。\n\n"
-        "## 7. 双卡打电话时另一张卡无服务 / 30 秒变无服务 / 提示无法上网？\n"
-        "• iPhone 是双卡双待单通（DSDS），并非双通：一张卡通话占住射频时，另一张卡没信号或约 20～30 秒后变「无服务」属正常硬件机制，挂断后几秒内会自动恢复。\n"
-        "• 请务必开启「设置 → 蜂窝网络 → 蜂窝数据 → 允许切换蜂窝数据」，否则非数据卡通话时两边都会断网，起呼瞬间也更容易弹出「无法上网」提示。\n"
-        "• 若电信/联通通话时无法上网，或挂断后另一张卡长期无服务：可在对应卡「语音与数据」里关闭「独立 5G 语音（VoNR）」开关回退 VoLTE 测试（仍保留 5G/5GA 上网）。\n\n"
-        "## 8. 卡贴菜单改不动配置？\n"
-        "开启后会开启目录防回写锁（防止系统 OTA 把 5GA 刷掉）。如果要用卡贴菜单切运营商或重新解锁，先在本 App 对那张卡点「恢复配置」，再进卡贴菜单操作。\n\n"
-        "## 9. 签名到期了，5GA 会失效吗？\n"
-        "不会。配置已经写进手机系统运营商目录，App 过期打不开也不影响 5G/5GA。只有想重新写入或恢复时，才需要用新签名重新安装（同包名覆盖安装，原备份不丢）。\n\n"
-        "## 10. 怎么把日志或体检报告发给作者排查？\n"
-        "• 无需数据线（推荐）：点右上角「日志」，点下方「体检」即可自动生成一屏「摘要」（默认页，15～22 行发微信 / 酷安不截断），可直接点「复制」；需要完整信息时点右上角分享 →「导出完整诊断包（推荐）」发送 .txt 文件。点「自检」可核对 27 项内置素材完整性。\n"
-        "• 数据线 USB 通道：连接电脑并保持本 App 在前台亮屏，可直接读取 engine_log.txt 与 deep_diag_latest.txt。";
-    [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"问题指南" reportText:g] animated:YES];
+    [self openGuideTopic:nil];
 }
 
 - (void)onOpenLicense {
