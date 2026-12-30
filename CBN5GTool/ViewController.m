@@ -50,6 +50,8 @@
 @property (atomic, assign) BOOL inWritePhase;
 @property (atomic, assign) BOOL lastGrantOK;
 @property (atomic, assign) NSUInteger refreshGeneration;
+@property (atomic, assign) BOOL refreshInFlight;
+@property (atomic, assign) BOOL pendingRefresh;
 @property (atomic, copy) NSString *manualType1;
 @property (atomic, copy) NSString *manualType2;
 @end
@@ -64,7 +66,6 @@
     SimCardBox *_box2;
     BOOL _isBusy;
     NSString *_activeSlot;
-    BOOL _refreshInFlight;
     BOOL _autoWarmTried;
     BOOL _assetCheckDone;
     NSTimer *_statusTimer;
@@ -212,14 +213,14 @@
     __weak typeof(self) ws = self;
     _statusTimer = [NSTimer scheduledTimerWithTimeInterval:3.0 repeats:YES block:^(NSTimer *t) {
         ViewController *s = ws;
-        if (!s || s->_isBusy || s->_refreshInFlight) return;
+        if (!s || s->_isBusy || s.refreshInFlight) return;
         if (s.view.window == nil) return;
         dispatch_async(s->workQueue, ^{ [ws refreshBothSlotsReadOnly]; });
     }];
 }
 
 - (void)onTapStatusLabel:(UITapGestureRecognizer *)gr {
-    if (_isBusy || _refreshInFlight) return;
+    if (_isBusy || self.refreshInFlight) return;
     SimCardBox *b = (gr.view.tag == 11) ? _box2 : _box1;
     b.statusLabel.text = @"正在刷新状态…";
     b.statusLabel.textColor = CBNBlue();
@@ -534,8 +535,11 @@
 }
 
 - (void)refreshBothSlotsReadOnly {
-    if (_refreshInFlight) return;
-    _refreshInFlight = YES;
+    if (self.refreshInFlight) {
+        self.pendingRefresh = YES;
+        return;
+    }
+    self.refreshInFlight = YES;
     @try {
         // 已成功授权且读取正常时复用进程级授权，避免每 3 秒重复调用 ensureSystemAccess
         BOOL accessOK = self.lastGrantOK;
@@ -579,16 +583,26 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             ViewController *s = ws;
             if (!s) return;
-            s->_refreshInFlight = NO;
-            if (s->_isBusy || gen != s.refreshGeneration) return;
-            [s updateRadioLabel];
-            if (compatNow) [s applyCompatInfo:compatNow];
-            if (st1) [s applyStatus:st1 toSlot:@"1"];
-            if (st2) [s applyStatus:st2 toSlot:@"2"];
-            [s refreshDirLockCard];
+            s.refreshInFlight = NO;
+            BOOL replay = s.pendingRefresh;
+            s.pendingRefresh = NO;
+            if (!s->_isBusy && gen == s.refreshGeneration) {
+                [s updateRadioLabel];
+                if (compatNow) [s applyCompatInfo:compatNow];
+                if (st1) [s applyStatus:st1 toSlot:@"1"];
+                if (st2) [s applyStatus:st2 toSlot:@"2"];
+                [s refreshDirLockCard];
+            }
+            if (replay && !s->_isBusy) {
+                dispatch_async(s->workQueue, ^{
+                    ViewController *s2 = ws;
+                    if (s2) [s2 refreshBothSlotsReadOnly];
+                });
+            }
         });
     } @catch (__unused NSException *ex) {
-        _refreshInFlight = NO;
+        self.refreshInFlight = NO;
+        self.pendingRefresh = NO;
     }
 }
 
@@ -660,7 +674,14 @@
             [sub appendString:([nrInd isEqualToString:@"NRPlus"] ? @"5G+" : ([nrInd isEqualToString:@"NRUC"] ? @"5G UC" : ([nrInd isEqualToString:@"NRUWB"] ? @"5G UW" : nrInd)))];
         }
     } else {
-        if (simMc.length) [sub appendFormat:@"识别码 %@", simMc];
+        if (priVerMissing) {
+            NSString *expPri = [st[@"expected_pri_version"] isKindOfClass:[NSString class]] ? st[@"expected_pri_version"] : @"";
+            if (expPri.length) [sub appendFormat:@"预期 %@", expPri];
+        }
+        if (simMc.length) {
+            if (sub.length) [sub appendString:@" · "];
+            [sub appendFormat:@"识别码 %@", simMc];
+        }
         if (ovVer.length) {
             if (sub.length) [sub appendString:@" · "];
             [sub appendString:ovVer];
@@ -819,7 +840,11 @@
         UIAction *iact = [UIAction actionWithTitle:ititle image:nil identifier:nil handler:^(__kindof UIAction * _) {
             [NSUserDefaults.standardUserDefaults setObject:ival forKey:@"nr_icon_pref"];
             ViewController *s = ws;
-            if (s) [s showAlert:@"5G 图标偏好已保存" msg:[NSString stringWithFormat:@"下次点「开启 5G/5GA」重新写入并关机重启后，状态栏将优先使用「%@」。", ititle]];
+            if (s) {
+                s->_box1.changeBtn.menu = [s carrierMenuForSlot:@"1"];
+                s->_box2.changeBtn.menu = [s carrierMenuForSlot:@"2"];
+                [s showAlert:@"5G 图标偏好已保存" msg:[NSString stringWithFormat:@"下次点「开启 5G/5GA」重新写入并关机重启后，状态栏将优先使用「%@」。", ititle]];
+            }
         }];
         iact.state = [curIcon isEqualToString:ival] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [iconActions addObject:iact];
@@ -937,7 +962,7 @@
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     NSString *otherType = [eng normalizeCarrierType:[self manualTypeForSlot:otherSlot] forSlot:otherSlot];
     NSString *title = [eng carrierTitleForType:cType];
-    BOOL sameCarrier = [@[@"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType] && [cType isEqualToString:otherType];
+    BOOL sameCarrier = [@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType] && [cType isEqualToString:otherType];
     __weak typeof(self) ws = self;
     if (sameCarrier) {
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@（%@）", slot, title ?: @""]
@@ -1456,6 +1481,7 @@
         [sender setOn:!targetLocked animated:YES];
         return;
     }
+    [self setBusyUI:YES];
     sender.enabled = NO;
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{
@@ -1466,10 +1492,10 @@
         dispatch_async(dispatch_get_main_queue(), ^{
             ViewController *s = ws;
             if (!s) return;
+            [s setBusyUI:NO];
             sender.enabled = YES;
             [s refreshDirLockCard];
             if (!ok) {
-                [sender setOn:!targetLocked animated:YES];
                 [s showAlert:(targetLocked ? @"锁定失败" : @"解锁失败") msg:(err.localizedDescription ?: @"未取得读写权限")];
             }
         });

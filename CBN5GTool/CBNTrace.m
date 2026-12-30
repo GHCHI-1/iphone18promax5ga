@@ -23,6 +23,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <signal.h>
+#include <errno.h>
+#include <stdatomic.h>
+#include <stdint.h>
 #include <sys/stat.h>
 #include <pthread.h>
 #include <time.h>
@@ -30,8 +33,57 @@
 static const unsigned long long kCBNBootTraceMaxBytes = 256ULL * 1024ULL;
 static const unsigned long long kCBNBootTraceKeepBytes = 128ULL * 1024ULL;
 static pthread_mutex_t g_traceLogMutex = PTHREAD_MUTEX_INITIALIZER;
+static const int kCBNSigs[6] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
+static struct sigaction g_prevSigActions[6];
+static NSUncaughtExceptionHandler *g_prevExcHandler = NULL;
 
-static void cbn_write_cstr(int fd, const char *s);
+static void cbn_write_all(int fd, const char *buf, size_t len) {
+    if (fd < 0 || !buf) return;
+    while (len > 0) {
+        ssize_t w = write(fd, buf, len);
+        if (w < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        buf += w;
+        len -= (size_t)w;
+    }
+}
+
+static void cbn_write_cstr(int fd, const char *s) {
+    if (!s) return;
+    cbn_write_all(fd, s, strlen(s));
+}
+
+// 纯 async-signal-safe 整数与十六进制指针格式化
+static void cbn_write_dec(int fd, int val) {
+    char tmp[16];
+    int pos = (int)sizeof(tmp);
+    unsigned int u = (val < 0) ? (unsigned int)(-(long)val) : (unsigned int)val;
+    if (u == 0) { tmp[--pos] = '0'; }
+    while (u > 0 && pos > 0) { tmp[--pos] = (char)('0' + (u % 10U)); u /= 10U; }
+    if (val < 0 && pos > 0) tmp[--pos] = '-';
+    cbn_write_all(fd, tmp + pos, (size_t)((int)sizeof(tmp) - pos));
+}
+
+static void cbn_write_hex_ptr(int fd, const void *ptr) {
+    static const char hex[] = "0123456789abcdef";
+    uintptr_t v = (uintptr_t)ptr;
+    char tmp[2 + sizeof(uintptr_t) * 2];
+    tmp[0] = '0'; tmp[1] = 'x';
+    int pos = (int)sizeof(tmp);
+    if (v == 0) {
+        cbn_write_all(fd, "0x0", 3);
+        return;
+    }
+    while (v > 0 && pos > 2) {
+        tmp[--pos] = hex[v & 0xfU];
+        v >>= 4;
+    }
+    tmp[pos - 2] = '0';
+    tmp[pos - 1] = 'x';
+    cbn_write_all(fd, tmp + pos - 2, (size_t)((int)sizeof(tmp) - (pos - 2)));
+}
 
 static void cbn_trim_file_if_needed(const char *path, unsigned long long maxBytes, unsigned long long keepBytes) {
     if (!path || !path[0]) return;
@@ -43,28 +95,34 @@ static void cbn_trim_file_if_needed(const char *path, unsigned long long maxByte
     if (lseek(rfd, offset, SEEK_SET) < 0) { close(rfd); return; }
     char *buf = (char *)malloc((size_t)keepBytes + 1);
     if (!buf) { close(rfd); return; }
-    ssize_t got = read(rfd, buf, (size_t)keepBytes);
+    size_t got = 0;
+    while (got < (size_t)keepBytes) {
+        ssize_t n = read(rfd, buf + got, (size_t)keepBytes - got);
+        if (n < 0) { if (errno == EINTR) continue; break; }
+        if (n == 0) break;
+        got += (size_t)n;
+    }
     close(rfd);
-    if (got <= 0) { free(buf); return; }
+    if (got == 0) { free(buf); return; }
     buf[got] = '\0';
     // 对齐到下一个换行符，避免半行/半 UTF-8 字符
-    ssize_t start = 0;
+    size_t start = 0;
     while (start < got && start < 256 && buf[start] != '\n') start++;
     if (start < got && buf[start] == '\n') start++;
     else start = 0;
-    ssize_t utfLim = start + 4;
+    size_t utfLim = start + 4;
     while (start < got && start < utfLim && (((unsigned char)buf[start]) & 0xC0) == 0x80) start++;
-    int wfd = open(path, O_WRONLY | O_TRUNC | O_CREAT, 0644);
-    if (wfd >= 0) {
-        cbn_write_cstr(wfd, "--- (boot_trace 超上限，已保留末尾) ---\n");
-        ssize_t rem = got - start;
-        const char *p = buf + start;
-        while (rem > 0) {
-            ssize_t w = write(wfd, p, (size_t)rem);
-            if (w <= 0) break;
-            p += w; rem -= w;
+    // 原子临时文件替换，避免 O_TRUNC 中途崩溃丢日志
+    char tmpPath[1040];
+    int tn = snprintf(tmpPath, sizeof(tmpPath), "%s.trim", path);
+    if (tn > 0 && tn < (int)sizeof(tmpPath)) {
+        int wfd = open(tmpPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (wfd >= 0) {
+            cbn_write_cstr(wfd, "--- (boot_trace 超上限，已保留末尾) ---\n");
+            cbn_write_all(wfd, buf + start, got - start);
+            close(wfd);
+            rename(tmpPath, path);
         }
-        close(wfd);
     }
     free(buf);
 }
@@ -73,24 +131,21 @@ static char g_bootPath[1024];
 static char g_prevBootPath[1024];
 static char g_sigPath[1024];
 static char g_excPath[1024];
-static volatile char g_lastStep[512] = "init";
+// 双缓冲 + 原子索引：信号处理器读取零撕裂
+static char g_lastStepBuf[2][512] = {"init", "init"};
+static _Atomic int g_lastStepIdx = 0;
 static stack_t g_sigStack;
-
-static void cbn_write_cstr(int fd, const char *s) {
-    if (fd < 0 || !s) return;
-    size_t len = strlen(s);
-    while (len > 0) {
-        ssize_t w = write(fd, s, len);
-        if (w < 0) break;
-        s += w; len -= (size_t)w;
-    }
-}
 
 static void cbn_set_step(const char *s) {
     if (!s) return;
+    int next = 1 - atomic_load_explicit(&g_lastStepIdx, memory_order_relaxed);
     size_t i = 0;
-    while (s[i] && i < sizeof(g_lastStep) - 1) { g_lastStep[i] = s[i]; i++; }
-    g_lastStep[i] = '\0';
+    while (s[i] && i < sizeof(g_lastStepBuf[0]) - 1) {
+        g_lastStepBuf[next][i] = s[i];
+        i++;
+    }
+    g_lastStepBuf[next][i] = '\0';
+    atomic_store_explicit(&g_lastStepIdx, next, memory_order_release);
 }
 
 void CBNTraceLog(NSString *fmt, ...) {
@@ -111,7 +166,7 @@ void CBNTraceLog(NSString *fmt, ...) {
         struct tm tmv;
         localtime_r(&now, &tmv);
         int n = snprintf(tbuf, sizeof(tbuf), "[%02d:%02d:%02d] ", tmv.tm_hour, tmv.tm_min, tmv.tm_sec);
-        if (n > 0) cbn_write_cstr(fd, tbuf);
+        if (n > 0) cbn_write_all(fd, tbuf, (size_t)n);
         cbn_write_cstr(fd, cstr);
         cbn_write_cstr(fd, "\n");
         close(fd);
@@ -119,21 +174,45 @@ void CBNTraceLog(NSString *fmt, ...) {
     pthread_mutex_unlock(&g_traceLogMutex);
 }
 
+static void cbn_write_crash_record(int fd, int sig, const void *addr, const char *step) {
+    cbn_write_cstr(fd, "\n[CRASH SIGNAL] signal=");
+    cbn_write_dec(fd, sig);
+    cbn_write_cstr(fd, " addr=");
+    cbn_write_hex_ptr(fd, addr);
+    cbn_write_cstr(fd, "\nlast_step=");
+    cbn_write_cstr(fd, step);
+    cbn_write_cstr(fd, "\n");
+}
+
 static void cbn_signal_handler(int sig, siginfo_t *info, void *ctx) {
-    char buf[900];
-    int n = snprintf(buf, sizeof(buf), "\n[CRASH SIGNAL] signal=%d addr=%p\nlast_step=%s\n", sig, info ? info->si_addr : NULL, (const char *)g_lastStep);
+    int idx = atomic_load_explicit(&g_lastStepIdx, memory_order_acquire) & 1;
+    const char *step = g_lastStepBuf[idx];
+    const void *addr = info ? info->si_addr : NULL;
     int fd = open(g_sigPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) {
-        if (n > 0) { ssize_t r = write(fd, buf, (size_t)n); (void)r; }
+        cbn_write_crash_record(fd, sig, addr, step);
         close(fd);
     }
     int bfd = open(g_bootPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (bfd >= 0) {
-        cbn_write_cstr(bfd, "\n");
-        if (n > 0) { ssize_t r = write(bfd, buf, (size_t)n); (void)r; }
+        cbn_write_crash_record(bfd, sig, addr, step);
         close(bfd);
     }
-    // 恢复默认处理后重新触发，保证系统照常生成标准 .ips 崩溃报告
+    // 链式调用旧处理器；否则恢复默认处理后重新触发，保证生成标准 .ips 崩溃报告
+    for (int i = 0; i < 6; i++) {
+        if (kCBNSigs[i] == sig) {
+            struct sigaction *prev = &g_prevSigActions[i];
+            if ((prev->sa_flags & SA_SIGINFO) && prev->sa_sigaction && prev->sa_sigaction != cbn_signal_handler) {
+                prev->sa_sigaction(sig, info, ctx);
+                return;
+            }
+            if (!(prev->sa_flags & SA_SIGINFO) && prev->sa_handler && prev->sa_handler != SIG_DFL && prev->sa_handler != SIG_IGN) {
+                prev->sa_handler(sig);
+                return;
+            }
+            break;
+        }
+    }
     signal(sig, SIG_DFL);
     raise(sig);
 }
@@ -146,6 +225,9 @@ static void cbn_uncaught_exception_handler(NSException *exception) {
         [txt writeToFile:@(g_excPath) atomically:YES encoding:NSUTF8StringEncoding error:nil];
         CBNTraceLog(@"%@", txt);
     } @catch (__unused NSException *e) {}
+    if (g_prevExcHandler && g_prevExcHandler != cbn_uncaught_exception_handler) {
+        g_prevExcHandler(exception);
+    }
 }
 
 void CBNTraceInit(void) {
@@ -160,6 +242,7 @@ void CBNTraceInit(void) {
 
         // 上一次启动如果异常退出，保留它的日志供查看，不覆盖证据
         rename(g_bootPath, g_prevBootPath);
+        cbn_trim_file_if_needed(g_sigPath, 128ULL * 1024ULL, 64ULL * 1024ULL);
 
         g_sigStack.ss_sp = malloc(65536);
         g_sigStack.ss_size = 65536;
@@ -171,9 +254,9 @@ void CBNTraceInit(void) {
         sa.sa_sigaction = cbn_signal_handler;
         sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
         sigemptyset(&sa.sa_mask);
-        int sigs[] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRAP};
-        for (int i = 0; i < 6; i++) sigaction(sigs[i], &sa, NULL);
+        for (int i = 0; i < 6; i++) sigaction(kCBNSigs[i], &sa, &g_prevSigActions[i]);
 
+        g_prevExcHandler = NSGetUncaughtExceptionHandler();
         NSSetUncaughtExceptionHandler(&cbn_uncaught_exception_handler);
         CBNTraceLog(@"=== CBN5GTool v%@ (build %@) process boot (trace init ok) ===", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"?", [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"?");
     });
@@ -183,7 +266,12 @@ static NSString *cbn_read_tail_utf8(NSString *path, unsigned long long maxBytes)
     NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
     unsigned long long fsz = attrs ? attrs.fileSize : 0;
     if (fsz == 0) return nil;
-    if (fsz <= maxBytes) return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    if (fsz <= maxBytes) {
+        NSData *allData = [NSData dataWithContentsOfFile:path];
+        if (!allData.length) return nil;
+        NSString *s = [[NSString alloc] initWithData:allData encoding:NSUTF8StringEncoding];
+        return s ?: [[NSString alloc] initWithData:allData encoding:NSISOLatin1StringEncoding];
+    }
     NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
     if (!fh) return nil;
     [fh seekToFileOffset:(fsz - maxBytes)];
@@ -224,7 +312,14 @@ NSString *CBNExportDiagnostics(void) {
         NSString *n = sec[@"name"];
         unsigned long long cap = [sec[@"cap"] unsignedLongLongValue];
         NSString *p = [doc stringByAppendingPathComponent:n];
-        NSString *s = cbn_read_tail_utf8(p, cap);
+        NSString *s = nil;
+        if ([n isEqualToString:@"boot_trace.log"] || [n isEqualToString:@"boot_trace_prev.log"]) {
+            pthread_mutex_lock(&g_traceLogMutex);
+            s = cbn_read_tail_utf8(p, cap);
+            pthread_mutex_unlock(&g_traceLogMutex);
+        } else {
+            s = cbn_read_tail_utf8(p, cap);
+        }
         if (!s.length) continue;
         [all appendFormat:@"===== %@ =====\n%@\n\n", n, s];
     }

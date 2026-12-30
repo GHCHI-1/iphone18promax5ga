@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 WORK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$WORK"
@@ -41,9 +41,12 @@ COMMON_FLAGS=(
 )
 
 echo "=== Compiling App sources (ARC) ==="
-for name in main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics; do
+APP_SRCS=(main CBNTrace AppDelegate UIHelpers SecondaryViewControllers ViewController StandaloneEngine StandaloneEngine+Diagnostics)
+APP_OBJS=()
+for name in "${APP_SRCS[@]}"; do
   echo "-> $name.m"
   "$LLVM" "${COMMON_FLAGS[@]}" -Werror=unused-property-ivar -fobjc-arc -c "$SRC/CBN5GTool/$name.m" -o "$OBJ/$name.o"
+  APP_OBJS+=("$OBJ/$name.o")
 done
 
 echo "=== Compiling WQAccess library sources (ARC) ==="
@@ -61,7 +64,7 @@ echo "=== Linking arm64 Mach-O ==="
   -fuse-ld=lld -B"$LLD_DIR" \
   -Wl,-platform_version,ios,15.0,16.5 \
   -Wl,-dead_strip \
-  "$OBJ/main.o" "$OBJ/CBNTrace.o" "$OBJ/AppDelegate.o" "$OBJ/ViewController.o" "$OBJ/StandaloneEngine.o" \
+  "${APP_OBJS[@]}" \
   "$OBJ/WQCore.o" "$OBJ/WQAccess.o" "$OBJ/WQHotdog.o" "$OBJ/WQLaunchServices.o" "$OBJ/WQLocalization.o" \
   -framework UIKit -framework Foundation -framework CoreTelephony -framework Security \
   -lsqlite3 -lobjc -lSystem \
@@ -109,6 +112,7 @@ with zipfile.ZipFile(out_ipa, "w", zipfile.ZIP_DEFLATED) as zf:
             full = os.path.join(r, f)
             arc = os.path.relpath(full, out_dir).replace(os.sep, "/")
             zi = zipfile.ZipInfo.from_file(full, arc)
+            zi.create_system = 3
             zi.external_attr = (0o755 if f == "CBN5GTool" else 0o644) << 16
             with open(full, "rb") as fp:
                 zf.writestr(zi, fp.read(), compress_type=zipfile.ZIP_DEFLATED)

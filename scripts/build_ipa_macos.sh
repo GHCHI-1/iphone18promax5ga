@@ -37,8 +37,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.7"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "20"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.5.0"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "22"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -214,14 +214,45 @@ assert str(pl.get("CFBundleShortVersionString")) == expected_ver
 assert str(pl.get("CFBundleVersion")) == expected_bld
 assert "UILaunchScreen" in pl
 
+assert "biglod" in str(pl.get("NSHumanReadableCopyright", "")), "Missing author copyright in Info.plist"
+
+required = [
+    "cmcc_pri.der.pri",
+    "cmcc_sig_common.plist",
+    "cmcc_sig_override.plist",
+    "cmcc_official_base.plist",
+    "unicom_pri.der.pri",
+    "cuniq_bundle_carrier.plist",
+    "cuniq_bundle_info.plist",
+    "cuniq_bundle_root_override.plist",
+    "cuniq_pri.der.pri",
+    "cuniq_sig_common.plist",
+    "cuniq_sig_override.plist",
+    "cuniq_official_742_clean.plist",
+    "telecom_pri.der.pri",
+    "cbn_official_6162.der.pri",
+    "cbn_official_base.plist",
+    "cbn_73_fallback.plist",
+    "donate_qr.jpg",
+    "donate_wechat.jpg",
+    "sponsor_banner.jpg",
+    "AppIcon60x60@2x.png",
+    "AppIcon60x60@3x.png",
+    "cmcc_official_742_clean.plist",
+    "unicom_official_742_clean.plist",
+    "telecom_official_742_clean.plist",
+    "LICENSE",
+    "NOTICE.txt",
+    "STATEMENT.md",
+]
+for req in required:
+    assert os.path.isfile(os.path.join(app, req)), f"Missing resource in .app: {req}"
+
 with zipfile.ZipFile(ipa_path, "r") as zf:
     names = zf.namelist()
     exe_arc = f"Payload/{exe_name}.app/{exe_name}"
     assert exe_arc in names
-    assert f"Payload/{exe_name}.app/sponsor_banner.jpg" in names, "Missing sponsor_banner.jpg"
-    for req in ("cuniq_bundle_carrier.plist", "cuniq_bundle_info.plist", "cuniq_bundle_root_override.plist",
-                "cuniq_pri.der.pri", "cuniq_sig_common.plist", "cuniq_sig_override.plist",
-                "cuniq_official_742_clean.plist"):
+    for req in required:
         assert f"Payload/{exe_name}.app/{req}" in names, f"Missing {req}"
     exe_mode = (zf.getinfo(exe_arc).external_attr >> 16) & 0o777
     assert exe_mode == 0o755

@@ -147,12 +147,18 @@ def check_objc_and_sha_pins() -> None:
     assert "onOfficialFallbackTapped:" in ui_all, "Missing official fallback UI entry"
     assert "onCleanupAutoBackupsTapped" in ui_all, "Missing cleanup UI entry"
 
-    assert "ws->" not in ui_all, "Unsafe weak-self ivar dereference (ws->) found in UI sources"
-    assert not re.search(r"@available\b|__builtin_available\b", eng_all + "\n" + ui_all), (
+    all_m = eng_all + "\n" + ui_all
+    assert "ws->" not in all_m, "Unsafe weak-self ivar dereference (ws->) found in CBN5GTool/*.m"
+    assert not re.search(r"@available\b|__builtin_available\b", all_m), (
         "Avoid @available/__builtin_available (requires libclang_rt.ios.a under Linux clang-17)"
     )
-    assert "lockipcc" not in (eng_all + "\n" + ui_all).lower(), "Unexpected LockIPCC reference in source"
-    assert "广电5GA助手" not in (eng_all + "\n" + ui_all), "Legacy app name 广电5GA助手 found"
+    assert "lockipcc" not in all_m.lower(), "Unexpected LockIPCC reference in source"
+    assert "广电5GA助手" not in all_m, "Legacy app name 广电5GA助手 found"
+    assert "initForOpeningContentTypes" not in ui_all, "Avoid raw objc_msgSend on initForOpeningContentTypes (ARC ownership UB)"
+    assert "SA_NormalizePrivateVar(dir)" in eng_all, "SA_PrepareDirWritable must normalize dir with SA_NormalizePrivateVar"
+    assert 'roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && pv.length > 0' in eng_all, (
+        "roamMatch must verify pv.length > 0"
+    )
 
     sels = sorted(set(re.findall(r"@selector\(([A-Za-z_][A-Za-z0-9_:]*)\)", ui_all)))
     for sel in sels:
@@ -202,10 +208,25 @@ def check_images_and_versions() -> None:
     assert f'd["CFBundleVersion"] = "{bld}"' in bsh, "build_standalone.sh build mismatch"
     assert f'pl["CFBundleShortVersionString"] == "{ver}"' in bsh, "build_standalone.sh assert version mismatch"
     assert f'pl["CFBundleVersion"] == "{bld}"' in bsh, "build_standalone.sh assert build mismatch"
+    assert '"${APP_OBJS[@]}"' in bsh and "StandaloneEngine+Diagnostics" in bsh and "SecondaryViewControllers" in bsh and "UIHelpers" in bsh, (
+        "build_standalone.sh must link all App objects via APP_OBJS"
+    )
 
     with open(os.path.join(REPO_ROOT, "scripts", "build_ipa_linux.sh"), "r", encoding="utf-8") as fp:
         lsh = fp.read()
     assert '"donate_wechat.jpg"' in lsh and '"donate_qr.jpg"' in lsh and '"sponsor_banner.jpg"' in lsh, "build_ipa_linux.sh missing image checks"
+    assert f'CFBundleShortVersionString", "{ver}"' in lsh and f'CFBundleVersion", "{bld}"' in lsh, "build_ipa_linux.sh fallback version/build mismatch"
+
+    with open(os.path.join(REPO_ROOT, "scripts", "build_ipa_macos.sh"), "r", encoding="utf-8") as fp:
+        msh = fp.read()
+    assert f'CFBundleShortVersionString", "{ver}"' in msh and f'CFBundleVersion", "{bld}"' in msh, "build_ipa_macos.sh fallback version/build mismatch"
+    assert "NSHumanReadableCopyright" in msh, "build_ipa_macos.sh missing NSHumanReadableCopyright assertion"
+
+    with open(os.path.join(CBN_DIR, "StandaloneEngine.m"), "r", encoding="utf-8") as fp:
+        eng_ver_src = fp.read()
+    assert f'v.length ? v : @"{ver}"' in eng_ver_src and f'b.length ? b : @"{bld}"' in eng_ver_src, (
+        "StandaloneEngine.m appVersionShort/appBuildString fallback version/build mismatch"
+    )
 
     print(f"[OK] QR images valid & versions aligned: v{ver} (build {bld})")
 

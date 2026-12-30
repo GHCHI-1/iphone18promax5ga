@@ -22,7 +22,8 @@ NS_ASSUME_NONNULL_BEGIN
 @interface StandaloneEngine ()
 @property (atomic, assign) BOOL usbTaskRunning;
 @property (atomic, assign) BOOL usbPaused;
-@property (nonatomic, strong, nullable) NSString *lastUsbTaskId;
+@property (atomic, copy, nullable) NSString *lastUsbTaskId;
+@property (nonatomic, strong, nullable) dispatch_queue_t usbQueue;
 @property (nonatomic, strong, nullable) NSTimer *usbTimer;
 @property (nonatomic, copy, nullable) void (^logHandler)(NSString *message);
 @property (nonatomic, strong) NSLock *opLock;

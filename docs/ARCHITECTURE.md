@@ -8,7 +8,7 @@ flowchart TD
     ENG["StandaloneEngine (状态检测 / 四家安装 / 单卡恢复 / SafeBackups)"]
     TRACE["CBNTrace (启动轨迹与异常落盘)"]
     WQ["Vendor/WQAccess (hotd0g / worse_query 授权通道)"]
-    RES["Resources (底稿 plist / 27项签名原件 / 双收款码)"]
+    RES["Resources (底稿 plist / 34项锁定条目(29文件) / 双收款码)"]
     SYS["/private/var/mobile/Library/Carrier Bundles (Overlay / BundleLinks / Preferences / PRI目录)"]
     BAK["App 沙盒 Documents (SafeBackups + CBN5GA_Standalone_v6)"]
 
@@ -30,7 +30,7 @@ flowchart TD
 | 中国电信 | `telecom` | `46011/03/05/12` | `ChinaTelecom_USIM_cn.bundle` | `Telecom5GA.bundle` | `mnc011`（保留官方值） | `telecom_official_742_clean.plist` |
 
 **统一策略（v1.4.0+）**：
-- 四家 PRI 版本均为 `6.2.162`（`overrides_V53_V54_V57.der.pri`），27 项官方签名原件在 `StandaloneEngine.m` 内以 SHA-256 强校验。
+- 大陆四家 PRI 版本均为 `6.2.162`、CUniq HK 为 `0.1.161`（`overrides_V53_V54_V57.der.pri`），34 项官方签名原件锁定条目（29 个唯一磁盘文件）在 `StandaloneEngine.m` 内以 SHA-256 强校验。
 - 写入 Overlay（`73.0`、`74.0` 与 `74.0.2`）时统一强制开启：
   - `Show5GStandaloneSwitch = YES`（控制设置里「独立 5G」开关可见）
   - `Enable5GStandaloneByDefault = YES`（默认启用 SA）

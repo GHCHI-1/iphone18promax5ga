@@ -219,7 +219,7 @@
                     @"sub": @"重签不影响已生效配置，可一键自检",
                     @"icon": @"checkmark.shield.fill",
                     @"color": CBNGreen(),
-                    @"actionTitle": @"一键运行 27 项素材自检",
+                    @"actionTitle": @"一键运行 34 项素材自检",
                     @"actionKind": @"verify_assets",
                     @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示 unicom_pri.der.pri 等哈希校验失败\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
                 },
@@ -231,7 +231,7 @@
                     @"color": [UIColor systemIndigoColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或重新解锁时，先回本 App 主页对那张卡点「恢复配置」（会自动解锁目录为 0755），再进卡贴菜单操作。"
+                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或切 eSIM 时，先回本 App 主页关闭「目录防回写锁」开关（自动解锁为 0755，不会删除已写配置），操作完再重新开启即可；如需彻底回退，再对那张卡点「恢复配置」。"
                 }
             ]
         },
@@ -593,6 +593,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSString *_lastLoadedKey;
     BOOL _busyDiag;
     BOOL _loading;
+    BOOL _pendingReload;
+    BOOL _pendingForce;
     SA_AmbientBackdropView *_backdrop;
 }
 
@@ -727,7 +729,11 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (void)reloadCurrentLogForce:(BOOL)force {
-    if (_loading) return;
+    if (_loading) {
+        _pendingReload = YES;
+        if (force) _pendingForce = YES;
+        return;
+    }
     NSInteger idx = _seg.selectedSegmentIndex;
     if (idx < 0 || idx >= (NSInteger)_sources.count) return;
     NSString *fileName = _sources[idx][@"file"];
@@ -746,7 +752,13 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         if (lastKey && [lastKey isEqualToString:curKey]) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 LogsViewController *s = ws;
-                if (s) s->_loading = NO;
+                if (!s) return;
+                s->_loading = NO;
+                BOOL runPending = s->_pendingReload;
+                BOOL pf = s->_pendingForce;
+                s->_pendingReload = NO;
+                s->_pendingForce = NO;
+                if (runPending) [s reloadCurrentLogForce:pf];
             });
             return;
         }
@@ -776,15 +788,21 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             LogsViewController *s = ws;
             if (!s) return;
             s->_loading = NO;
-            if (s->_seg.selectedSegmentIndex != idx) return;
-            BOOL wasEmpty = (s->_lastLoadedKey == nil);
-            BOOL atBottom = (s->_tv.contentOffset.y + s->_tv.bounds.size.height >= s->_tv.contentSize.height - 80) || wasEmpty;
-            s->_lastLoadedKey = curKey;
-            s->_metaLabel.text = meta;
-            s->_tv.attributedText = attr;
-            if (atBottom && s->_tv.contentSize.height > s->_tv.bounds.size.height) {
-                [s->_tv setContentOffset:CGPointMake(0, s->_tv.contentSize.height - s->_tv.bounds.size.height) animated:NO];
+            BOOL runPending = s->_pendingReload;
+            BOOL pf = s->_pendingForce;
+            s->_pendingReload = NO;
+            s->_pendingForce = NO;
+            if (s->_seg.selectedSegmentIndex == idx) {
+                BOOL wasEmpty = (s->_lastLoadedKey == nil);
+                BOOL atBottom = (s->_tv.contentOffset.y + s->_tv.bounds.size.height >= s->_tv.contentSize.height - 80) || wasEmpty;
+                s->_lastLoadedKey = curKey;
+                s->_metaLabel.text = meta;
+                s->_tv.attributedText = attr;
+                if (atBottom && s->_tv.contentSize.height > s->_tv.bounds.size.height) {
+                    [s->_tv setContentOffset:CGPointMake(0, s->_tv.contentSize.height - s->_tv.bounds.size.height) animated:NO];
+                }
             }
+            if (runPending) [s reloadCurrentLogForce:pf];
         });
     });
 }
@@ -1013,16 +1031,18 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onCreateBackupTapped {
     if (_busy) return;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"创建安全备份"
-                                                              message:@"将完整保存双卡全部软链、Overlay 所有配置及四家 PRI/签名素材，并自动做 SHA-256 校验。"
+                                                              message:@"将完整保存双卡全部软链、Overlay 所有配置及五家 PRI/签名素材，并自动做 SHA-256 校验。"
                                                        preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"备份备注（例如：重刷前正常5GA状态）";
         tf.clearButtonMode = UITextFieldViewModeWhileEditing;
     }];
     __weak typeof(self) ws = self;
+    __weak UIAlertController *wa = a;
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [a addAction:[UIAlertAction actionWithTitle:@"立即备份" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        NSString *note = a.textFields.firstObject.text ?: @"";
+        UIAlertController *sa = wa;
+        NSString *note = sa.textFields.firstObject.text ?: @"";
         [ws runCreateBackupWithNote:note];
     }]];
     [self presentViewController:a animated:YES completion:nil];
@@ -1065,20 +1085,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onImportBackupTapped {
     if (_busy) return;
     @try {
-        UIDocumentPickerViewController *picker = nil;
-        Class utCls = NSClassFromString(@"UTType");
-        SEL typeSel = NSSelectorFromString(@"typeWithIdentifier:");
-        SEL initSel = NSSelectorFromString(@"initForOpeningContentTypes:asCopy:");
-        if (utCls && [utCls respondsToSelector:typeSel] && [UIDocumentPickerViewController instancesRespondToSelector:initSel]) {
-            id tJson = ((id (*)(id, SEL, id))objc_msgSend)(utCls, typeSel, @"public.json");
-            id tData = ((id (*)(id, SEL, id))objc_msgSend)(utCls, typeSel, @"public.data");
-            if (tJson && tData) {
-                picker = ((id (*)(id, SEL, id, BOOL))objc_msgSend)([UIDocumentPickerViewController alloc], initSel, @[tJson, tData], YES);
-            }
-        }
-        if (!picker) {
-            picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.json", @"public.data"] inMode:UIDocumentPickerModeImport];
-        }
+        UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initWithDocumentTypes:@[@"public.json", @"public.data"] inMode:UIDocumentPickerModeImport];
         picker.delegate = self;
         picker.allowsMultipleSelection = NO;
         [self presentViewController:picker animated:YES completion:nil];
@@ -1167,7 +1174,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     if (indexPath.section == 0) {
         NSArray *titles = @[@"立即创建安全备份", @"导入外部备份", @"官方纯净底稿（兜底）", @"清理旧自动快照"];
         NSArray *subs = @[
-            @"保存双卡软链、全部 Overlay 与四家 PRI（SHA-256 校验）",
+            @"保存双卡软链、全部 Overlay 与五家 PRI（SHA-256 校验）",
             @"导入 .cbnbackup.json 备份包",
             @"常规还原或强力重置（不依赖旧备份）",
             @"保留原始基线、全部手动备份与最近 3 份自动快照"
