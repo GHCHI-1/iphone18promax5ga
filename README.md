@@ -48,7 +48,7 @@
 - **切换 `iPhoneOS26.5.sdk` 真 Liquid Glass**：正式切至 `macos-26` + Xcode 26.6 编译，解锁原生悬浮折射胶囊导航栏、`UIGlassEffect` + `UICornerConfiguration` 液态玻璃卡片（低版本自动回退毛玻璃）与交互式玻璃按钮。
 - **主页精简与全二级界面焕新**：右上角改回清晰易读的「日志」文字胶囊，删掉底部重复日志卡与「适配 iOS 15+」；状态切换加 `0.2s` 淡入、光晕微动（遵循减弱动态效果）；备份页迁至 `UIListContentConfiguration` + 语义图标并支持取消等待；日志页黑框改为自适应液态玻璃卡片并支持语义着色高亮；赞赏页二维码外包玻璃托框且随渠道切蓝/绿。
 - **三态高清图标与深色零闪白启动**：新增 `Assets.xcassets`（浅色 / 深色 / 着色 `1024×1024` 图标）；删掉 12 张旧启动图并改为系统语义背景 `<dict/>` 启动页。
-- **源码模块化拆分与修复**：拆出 `UIHelpers`、`SecondaryViewControllers`、`StandaloneEngine+Diagnostics`；日志改为后台尾读 256 KB 防卡顿、USB 轮询移至后台且进后台暂停；合并开启/恢复流程消除强引用；动态读取版本号、清理 `LockIPCC` 与死代码；修复卡贴自定义长文件名（`46011…_ID-…_ID-.bundle`）误判未识别并清零全部编译警告。
+- **源码模块化拆分与修复**：拆出 `UIHelpers`、`SecondaryViewControllers`、`StandaloneEngine+Diagnostics`；日志改为后台尾读 256 KB 防卡顿、USB 轮询移至后台且进后台暂停；合并开启/恢复流程消除强引用；动态读取版本号、清理修复卡贴自定义长文件名（`46011…_ID-…_ID-.bundle`）误判未识别并清零全部编译警告。
 - **第三方赞助展示**：主页「赞赏支持」下方新增 3:2 液态玻璃原版海报卡（小钢科技 GSM，点击先弹出确认框与免责声明再跳转 Safari，纯本地零 SDK 零联网）。
 
 ## 常见问题与自救
