@@ -33,6 +33,7 @@
 7. **保持零新增系统框架、零 `@available`**：`build_ipa_linux.sh` 在 Linux `clang-17 + ld64.lld + iPhoneOS16.5.sdk` 上编译，引入 `UniformTypeIdentifiers` 或 `@available`（依赖 `libclang_rt.ios.a`）会导致链接失败。
 8. **ObjC 后台 block 禁直接解引用 `ws->_ivar`**：必须先绑定强引用 `typeof(self) s = ws; if (!s) return;`。
 9. **严禁提交签名秘密与用户隐私**：禁止提交 `.pem` / `.p12` / `.key` / `.mobileprovision` / `_signed.ipa` / 手机日志抓包或真实手机号；向 `main` 合并或移动 release tag 前需向用户确认。
+10. **推送编译前必做代码审查**：每次 `git push` 触发云端编译前，必须先完整审查本轮 `git diff` 及受影响调用链（核查函数前向声明与头文件导入、跨机型/双卡边界、回滚与目录解锁顺序、线程/内存安全、文案同步及死代码），确认无新问题且 `python scripts/verify_repo.py` 通过后再推送。
 
 ## 4. 常用验证与构建命令
 - **本地静态门禁（每次改完必跑）**：
