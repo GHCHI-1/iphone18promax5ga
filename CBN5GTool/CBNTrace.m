@@ -29,6 +29,8 @@
 static const unsigned long long kCBNBootTraceMaxBytes = 256ULL * 1024ULL;
 static const unsigned long long kCBNBootTraceKeepBytes = 128ULL * 1024ULL;
 
+static void cbn_write_cstr(int fd, const char *s);
+
 static void cbn_trim_file_if_needed(const char *path, unsigned long long maxBytes, unsigned long long keepBytes) {
     if (!path || !path[0]) return;
     struct stat st;

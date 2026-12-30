@@ -1090,9 +1090,9 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onOfficialFallbackTapped:(UIView *)anchor {
     if (_busy) return;
     NSDictionary *compat = [_eng deviceCompatibilityInfo];
-    if (![compat[@"compatible"] boolValue]) {
+    if (![compat[@"canUseOfficialFallback"] boolValue]) {
         [self showSimpleAlert:@"当前机型不支持官方兜底"
-                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如你此前已误刷，请从下方备份列表还原最早的原始快照。", compat[@"reason"] ?: @"机型不兼容"]];
+                          msg:[NSString stringWithFormat:@"%@\n\n兜底底稿为 X80 / iPhone 17 / 74.0.2 参数，不适用于非 X80 机型。如需还原请直接点主页「恢复配置」或从下方备份列表还原最早快照。", compat[@"reason"] ?: @"非 X80 机型"]];
         return;
     }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"官方纯净底稿（兜底）"

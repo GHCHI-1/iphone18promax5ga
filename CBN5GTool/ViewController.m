@@ -727,7 +727,7 @@
     NSDictionary *compat = [eng deviceCompatibilityInfo];
     if (![compat[@"compatible"] boolValue]) {
         [self showAlert:@"当前机型暂不支持"
-                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非 X80 基带机型"]];
+                    msg:[NSString stringWithFormat:@"%@\n\n如你此前已误刷，请进「安全备份与恢复」还原最早快照（不要点官方兜底）。", compat[@"reason"] ?: @"非支持基带机型"]];
         return;
     }
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
@@ -737,11 +737,18 @@
         return;
     }
     NSString *title = [eng carrierTitleForType:cType];
-    UIAlertController *a = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]
-        message:@"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。"
+    BOOL isLegacy = [compat[@"mode"] isEqualToString:@"legacy_overlay_only"];
+    NSString *alertTitle = isLegacy
+        ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
+        : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title];
+    NSString *alertMsg = isLegacy
+        ? [NSString stringWithFormat:@"检测到 %@ 为老高通机型（非 X80）。将【保留本机原生 PRI 与软链不动】，不写入 X80 的 6.2.162 文件，仅开启独立 5G / VoNR / 5GA 开关。\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", compat[@"machine"] ?: @"当前设备"]
+        : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。";
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
+        message:alertMsg
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:@"立即开启" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [a addAction:[UIAlertAction actionWithTitle:(isLegacy ? @"兼容模式开启" : @"立即开启") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];

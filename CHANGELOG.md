@@ -2,12 +2,15 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
-## [1.4.6] (build 19) - 2026-12-29
+## [1.4.7] (build 20) - 2026-12-30
 
-全面补强跨机型防误刷拦截、备份恢复链路可靠性、一屏精简诊断摘要与日志滚动机制，并启用 `Assets.car` 无损瘦身。
+三档机型/基带分级适配（含老高通 14/15/16 安全兼容模式）、备份恢复链路全面加固、一屏精简诊断摘要、日志尾留滚动与 `Assets.car` 无损瘦身（含未单独发包的 `1.4.6` 全部改动）。
 
 ### 新增与防误刷拦截
-- **X80 机型 + 基带 PRI 双校验拦截**：新增 `deviceCompatibilityInfo` / `deviceCompatibilityWithGrant:`，结合 `hw.machine`（仅放行 X80 基带：`iPhone18,1/18,2/18,3`、`iPhone19,3`；硬拦截 `iPhone17,x` 及更早、`iPhone18,4` iPhone Air C1X、`iPhone19,2` iPhone 18 Pro C2 及其他未核验机型）与现有 Overlay 板号/`DerPriFileName`/`DerPriFileVersion`（拦截 `Dxx` 板号、`overrides_D*` 及 `5.x/6.0.x/6.1.x` PRI），同步锁住「开启 5G/5GA」「官方纯净底稿（兜底）」和跨机型备份导入，防止误刷造成掉 LTE 或无服务。
+- **三档机型 + 基带 PRI 分级校验**：新增 `deviceCompatibilityInfo` / `deviceCompatibilityWithGrant:`，同时检查 `hw.machine` 与现有 Overlay 板号/`DerPriFileName`/`DerPriFileVersion`：
+  - **X80 完整模式（`x80_full`）**：`iPhone18,1/18,2/18,3`（iPhone 17 系列）与 `iPhone19,3`（iPhone 18 Pro Max）且未见旧代板号/旧 PRI → 照常写入 `6.2.162` 官方 PRI + 完整官方 `74.0.2` Overlay；
+  - **老高通安全兼容模式（`legacy_overlay_only`）**：iPhone 14/14 Plus（`14,7/14,8`）、14 Pro/PM（`15,x`）、15/15 Plus（`15,4/15,5`）、15 Pro/PM（`16,x`）、16/Plus/Pro/PM（`17,1..17,4`）→ **不创建/不写入 X80 `6.2.162` PRI 目录、不改动任何软链、原样保留本机原生 `DerPriFileName`/`DerPriFileVersion`**，仅复用 `patchOverlayFileInPlace:` 原地开启 `Show5GStandaloneSwitch` / `Enable5GStandaloneByDefault` / `ShowVoNRSwitch` / `SupportsVoNR` / `NRCA`（及可选手动 PLMN）；仍拦截官方 X80 兜底还原；
+  - **硬拦截（`blocked`）**：`iPhone17,5`（16e C1）、`iPhone18,4`（iPhone Air C1X）、`iPhone19,2`（18 Pro C2）、iPhone 13 及更早与其他未核验机型 → 硬拦截写入、官方兜底与跨机型备份导入。
 - **一屏精简诊断摘要（发微信/酷安不再截断）**：`deepDiagnosticSnapshotGrant:` 顶部生成 15～22 行 `diag_summary_latest.txt`（含机型、iOS 版本、X80 兼容性、最近操作结果、双卡 PRI / SA / VoNR / NRCA / `IMSConfig.SIM.CarrierDomain`、目录锁状态、素材自检与备份状态），移除早已废弃为空的 `carrierName` / `SIM MCCMNC` 噪声；详情页精简 `Overlay` 枚举与无关运营商 PRI 列表。
 - **`Assets.car` 无损瘦身**：`scripts/build_ipa_macos.sh` 为 `actool` 增加 `--target-device iphone --optimization space`，剔除多余 iPad 图标槽位并压缩图集。
 

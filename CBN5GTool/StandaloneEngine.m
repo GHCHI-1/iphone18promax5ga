@@ -650,12 +650,12 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 + (NSString *)appVersionShort {
     NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"1.4.6";
+    return v.length ? v : @"1.4.7";
 }
 
 + (NSString *)appBuildString {
     NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
-    return b.length ? b : @"19";
+    return b.length ? b : @"20";
 }
 
 - (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail {
@@ -681,8 +681,10 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     return [NSString stringWithContentsOfFile:p encoding:NSUTF8StringEncoding error:nil];
 }
 
-// 机型与基带双校验：仅放行 X80 基带（iPhone 17 系列 18,1/18,2/18,3 与 iPhone 18 Pro Max 19,3）；
-// 硬拦截 iPhone 16 及更早（含 iPhone16,1/D83 X70）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 C2）及非 6.2.x / 非 V53-V54-V57-V64 板号
+// 机型与基带三档校验：
+// 1) x80_full：iPhone 17 系列（18,1/18,2/18,3）与 iPhone 18 Pro Max（19,3）且未见旧板号/旧 PRI -> 写完整 6.2.162 PRI + 官方 Overlay；
+// 2) legacy_overlay_only：iPhone 14/15/16 高通系列（14,7/14,8/15,x/16,x/17,1..17,4）-> 保留原生 PRI 与软链不动，仅安全开启 Overlay 5G/VoNR/5GA 开关；
+// 3) blocked：16e（17,5 C1）、iPhone Air（18,4 C1X）、18 Pro（19,2 C2）、iPhone 13 及更早与未核验机型 -> 硬拦截。
 - (NSDictionary *)deviceCompatibilityInfo {
     return [self deviceCompatibilityWithGrant:NO];
 }
@@ -690,17 +692,25 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 - (NSDictionary *)deviceCompatibilityWithGrant:(BOOL)grant {
     NSString *machine = SA_MachineIdentifier();
     NSSet *knownX80 = [NSSet setWithArray:@[@"iPhone18,1", @"iPhone18,2", @"iPhone18,3", @"iPhone19,3"]];
-    NSSet *blockedExplicit = [NSSet setWithArray:@[@"iPhone18,4", @"iPhone19,2"]];
+    NSSet *knownLegacyQcom = [NSSet setWithArray:@[
+        @"iPhone14,7", @"iPhone14,8",
+        @"iPhone15,2", @"iPhone15,3", @"iPhone15,4", @"iPhone15,5",
+        @"iPhone16,1", @"iPhone16,2",
+        @"iPhone17,1", @"iPhone17,2", @"iPhone17,3", @"iPhone17,4"
+    ]];
+    NSSet *blockedExplicit = [NSSet setWithArray:@[@"iPhone17,5", @"iPhone18,4", @"iPhone19,2"]];
     NSSet *knownX80Boards = [NSSet setWithArray:@[@"V53", @"V54", @"V57", @"V64"]];
 
     BOOL machineKnownX80 = [knownX80 containsObject:machine];
+    BOOL machineKnownLegacy = [knownLegacyQcom containsObject:machine];
     BOOL machineExplicitlyBad = NO;
     if ([blockedExplicit containsObject:machine]) {
         machineExplicitlyBad = YES;
     } else if ([machine hasPrefix:@"iPhone"]) {
         NSString *rest = [machine substringFromIndex:6];
         NSInteger major = [rest integerValue];
-        if (major > 0 && major <= 17) machineExplicitlyBad = YES;
+        if (major > 0 && major <= 13) machineExplicitlyBad = YES;
+        else if (major == 14 && !machineKnownLegacy) machineExplicitlyBad = YES;
     } else if (machine.length > 0 && ![machine isEqualToString:@"arm64"] && ![machine isEqualToString:@"x86_64"]) {
         machineExplicitlyBad = YES;
     }
@@ -715,8 +725,8 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     NSString *priVer = @"";
     NSString *priName = @"";
     BOOL priConfirmedX80 = NO;
-    BOOL priExplicitlyBad = NO;
-    NSString *badReason = nil;
+    BOOL priLooksLegacyQcom = NO;
+    NSString *legacyHint = nil;
 
     for (NSString *sl in @[@"1", @"2"]) {
         for (NSString *lp in @[[kPrefsLinkDir stringByAppendingPathComponent:[NSString stringWithFormat:@"com.apple.carrier_%@.plist", sl]],
@@ -732,14 +742,14 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
             if (pn.length && !priName.length) priName = pn;
 
             if (bd.length && [bd hasPrefix:@"D"]) {
-                priExplicitlyBad = YES;
-                badReason = [NSString stringWithFormat:@"检测到旧代板号 %@（非 X80 基带 V53/V54/V57/V64）", bd];
+                priLooksLegacyQcom = YES;
+                legacyHint = [NSString stringWithFormat:@"旧代板号 %@", bd];
             } else if (pn.length && [pn rangeOfString:@"overrides_D"].location != NSNotFound) {
-                priExplicitlyBad = YES;
-                badReason = [NSString stringWithFormat:@"检测到不匹配的基带 PRI（%@）", pn.lastPathComponent];
+                priLooksLegacyQcom = YES;
+                legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pn.lastPathComponent];
             } else if (pv.length && ([pv hasPrefix:@"5."] || [pv hasPrefix:@"6.0."] || [pv hasPrefix:@"6.1."])) {
-                priExplicitlyBad = YES;
-                badReason = [NSString stringWithFormat:@"检测到不匹配的基带 PRI 版本（%@，本工具仅适配 6.2.162）", pv];
+                priLooksLegacyQcom = YES;
+                legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pv];
             } else if (pn.length && [pn rangeOfString:@"overrides_V53_V54_V57.der.pri"].location != NSNotFound && [pv hasPrefix:@"6.2."]) {
                 priConfirmedX80 = YES;
             } else if (bd.length && [knownX80Boards containsObject:bd]) {
@@ -748,25 +758,37 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         }
     }
 
+    NSString *mode = @"blocked";
     BOOL compatible = NO;
+    BOOL canFallback = NO;
     NSString *reason = @"";
     if (machineExplicitlyBad) {
-        NSString *extra = [machine isEqualToString:@"iPhone19,2"] ? @"（iPhone 18 Pro 为 C2 基带）"
-                        : ([machine isEqualToString:@"iPhone18,4"] ? @"（iPhone Air 为 C1X 基带）" : @"");
-        reason = [NSString stringWithFormat:@"当前机型 %@%@ 不是 iPhone 17 系列 / 18 Pro Max 的 X80 基带机型；本工具内置 6.2.162 专用参数，强行写入可能导致掉 LTE 或无服务。", machine.length ? machine : @"未知", extra];
-    } else if (priExplicitlyBad) {
-        reason = [NSString stringWithFormat:@"%@。为防止跨基带错配造成无服务，已拦截写入。", badReason ?: @"当前基带 PRI 与本工具不匹配"];
-    } else if (machineKnownX80 || priConfirmedX80) {
+        NSString *extra = [machine isEqualToString:@"iPhone19,2"] ? @"（iPhone 18 Pro 暂按 C2 基带拦截）"
+                        : ([machine isEqualToString:@"iPhone18,4"] ? @"（iPhone Air 为 C1X 基带）"
+                        : ([machine isEqualToString:@"iPhone17,5"] ? @"（iPhone 16e 为 C1 基带）" : @""));
+        reason = [NSString stringWithFormat:@"当前机型 %@%@ 不在支持范围内；为避免基带不匹配造成无服务，已拦截写入。", machine.length ? machine : @"未知", extra];
+    } else if (machineKnownLegacy || priLooksLegacyQcom) {
+        mode = @"legacy_overlay_only";
         compatible = YES;
+        canFallback = NO;
+        reason = [NSString stringWithFormat:@"老高通兼容模式（%@%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。",
+                  machine.length ? machine : @"未知",
+                  legacyHint.length ? [NSString stringWithFormat:@" · %@", legacyHint] : @""];
+    } else if (machineKnownX80 || priConfirmedX80) {
+        mode = @"x80_full";
+        compatible = YES;
+        canFallback = YES;
         reason = machineKnownX80
-            ? [NSString stringWithFormat:@"兼容（%@ · X80 系列）", machine]
-            : [NSString stringWithFormat:@"兼容（%@ · 已核验 6.2.x X80 PRI）", machine];
+            ? [NSString stringWithFormat:@"X80 完整模式（%@）", machine]
+            : [NSString stringWithFormat:@"X80 完整模式（%@ · 已核验 6.2.x PRI）", machine];
     } else {
-        reason = [NSString stringWithFormat:@"未识别的机型 %@（暂未核验是否使用 X80 基带 / 6.2.162 PRI），为防误刷已安全拦截。请点「日志 → 体检」分享反馈。", machine.length ? machine : @"未知"];
+        reason = [NSString stringWithFormat:@"未识别的机型 %@（暂未核验是否使用 X80 / 高通基带），为防误刷已安全拦截。请点「日志 → 体检」分享反馈。", machine.length ? machine : @"未知"];
     }
 
     return @{
+        @"mode": mode,
         @"compatible": @(compatible),
+        @"canUseOfficialFallback": @(canFallback),
         @"machine": machine,
         @"boardHint": boardHint,
         @"priVersion": priVer,
@@ -1995,14 +2017,213 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     return YES;
 }
 
+// 老高通（14/15/16 系列）安全兼容模式：保留原生 PRI（DerPriFileName / DerPriFileVersion）与全部软链不动，
+// 仅在现有 Overlay 文件上原地开启独立 5G / VoNR / 5GA 开关（及可选手动 PLMN），不写入 X80 的 6.2.162 PRI 目录。
+- (BOOL)installLegacyOverlayOnlyForSlot:(NSString *)slot carrierType:(NSString *)type compat:(NSDictionary *)compat error:(NSError **)error {
+    NSLock *opLockRef = _opLock;
+    if (![opLockRef tryLock]) {
+        if (error) *error = SA_MakeError(@"已有另一个写入或恢复操作正在进行中，请稍候再试。");
+        return NO;
+    }
+    __attribute__((cleanup(SA_NSUnlockCleanup))) NSLock *autoCleanupLock = opLockRef;
+    NSString *s = [self normalizeSlot:slot];
+    NSDictionary *info = [self carrierInfoForSlot:s forcedType:type];
+    NSString *cType = info[@"type"];
+
+    [self reportProgress:0 total:4 title:@"① 收集本卡现有 Overlay（兼容模式）"];
+    [self log:@"══ 开始老高通兼容模式：卡 %@（%@）· %@ ══", s, info[@"title"], compat[@"machine"] ?: @""];
+    [self log:@"  策略：保留原生 PRI 与软链不动，不写入 X80 6.2.162 PRI 文件，仅原地补写 SA / VoNR / NRCA 开关。"];
+
+    if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:cType]) {
+        NSString *msg = @"未能确定当前运营商类型，请先在卡片右上角「更改」指定运营商。";
+        [self log:@"❌ 兼容模式中止：%@", msg];
+        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:msg];
+        if (error) *error = SA_MakeError(msg);
+        return NO;
+    }
+    if (![self ensureBaseGrants]) {
+        NSString *msg = @"系统目录读写权限未就绪，未改动任何文件。";
+        [self log:@"❌ 兼容模式中止：%@", msg];
+        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:msg];
+        if (error) *error = SA_MakeErrorCode(1001, msg);
+        return NO;
+    }
+
+    NSArray *myLinks = [[self linkPathsForSlot:s] subarrayWithRange:NSMakeRange(0, 4)];
+    NSString *otherS = [s isEqualToString:@"1"] ? @"2" : @"1";
+    NSArray *mccList = info[@"mccmncList"] ?: [self mccmncListForCarrierType:cType];
+
+    // 仅保护异网副卡引用；双卡同运营商允许同步更新共享 Overlay
+    BOOL otherSameCarrier = [[self carrierTypeForSlotAuto:otherS] isEqualToString:cType];
+    NSMutableSet *otherRefs = [NSMutableSet set];
+    for (NSString *lp in [self linkPathsForSlot:otherS]) {
+        NSString *absT = SA_ResolvedLinkAbsPath(lp);
+        if (!absT.length) continue;
+        NSString *bn = absT.lastPathComponent;
+        BOOL matchesMyMCC = NO;
+        if ([bn hasPrefix:@"device+carrier+"] && [bn hasSuffix:@".plist"]) {
+            for (NSString *mc in mccList) {
+                if (SA_OverlayNameMatchesMCC(bn, mc)) { matchesMyMCC = YES; otherSameCarrier = YES; break; }
+            }
+        }
+        if (!(otherSameCarrier && matchesMyMCC)) [otherRefs addObject:SA_NormalizePrivateVar(absT)];
+    }
+
+    wq_grant(kOverlayDir);
+    NSString *ovPrefix = [SA_NormalizePrivateVar(kOverlayDir) stringByAppendingString:@"/"];
+    NSMutableOrderedSet<NSString *> *targets = [NSMutableOrderedSet orderedSet];
+    for (NSString *lp in @[myLinks[2], myLinks[3]]) {
+        NSString *absT = SA_NormalizePrivateVar(SA_ResolvedLinkAbsPath(lp));
+        struct stat st;
+        if (absT.length && [absT hasPrefix:ovPrefix] && [absT hasSuffix:@".plist"] && ![otherRefs containsObject:absT] && SA_Lstat(absT, &st) && S_ISREG(st.st_mode)) {
+            [targets addObject:absT];
+        }
+    }
+    for (NSString *p in [self existingOverlayPathsForMCCMNCList:mccList]) {
+        NSString *np = SA_NormalizePrivateVar(p);
+        struct stat st;
+        if (![otherRefs containsObject:np] && SA_Lstat(np, &st) && S_ISREG(st.st_mode)) [targets addObject:np];
+    }
+
+    if (targets.count == 0) {
+        NSString *msg = [NSString stringWithFormat:@"未检测到卡 %@（%@）现有的 Overlay 文件。兼容模式不会改动软链或新建 PRI 目录，已安全中止（未做任何改动）。", s, info[@"title"]];
+        [self log:@"❌ %@", msg];
+        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:msg];
+        if (error) *error = SA_MakeError(msg);
+        return NO;
+    }
+
+    [self reportProgress:1 total:4 title:@"② 保存写入前完整快照"];
+    NSString *root = [self backupsRootDir];
+    NSString *baseDir = [root stringByAppendingPathComponent:@"original_baseline"];
+    NSFileManager *fm = NSFileManager.defaultManager;
+    if (![fm fileExistsAtPath:[baseDir stringByAppendingPathComponent:@"manifest.json"]]) {
+        if (![self recordSnapshotForDirs:[self allKnownBackupDirs]
+                                   links:[self allKnownBackupLinks]
+                                overlays:[self allKnownBackupOverlays]
+                              extraFiles:[self allKnownBackupExtraFiles]
+                               backupDir:baseDir]) {
+            if (error) *error = SA_MakeErrorCode(1002, @"原始基线备份保存失败，已安全中止（未改动手机）。");
+            return NO;
+        }
+    }
+    NSString *ts = [NSString stringWithFormat:@"%f", [NSDate date].timeIntervalSince1970];
+    NSString *snapDir = [root stringByAppendingPathComponent:[@"install_" stringByAppendingString:ts]];
+    NSDictionary *snapMeta = @{@"slot": s, @"carrier_type": cType, @"install_mode": @"legacy_overlay_only"};
+    NSMutableSet *allLinks = [NSMutableSet setWithArray:[self linkPathsForSlot:@"1"]];
+    [allLinks addObjectsFromArray:[self linkPathsForSlot:@"2"]];
+    NSArray *dirsSnap = @[kCBRoot, kOverlayDir, kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kQPEDir];
+    if (![self recordSnapshotForDirs:dirsSnap links:allLinks.allObjects overlays:targets.array extraFiles:@[] metadata:snapMeta backupDir:snapDir]) {
+        if (error) *error = SA_MakeErrorCode(1002, @"写入前快照保存失败，已安全中止（未改动手机）。");
+        return NO;
+    }
+    [self writeCreatedFiles:@[] dirs:@[] toSnapshotDir:snapDir mergeWithBaseline:YES];
+
+    [self reportProgress:2 total:4 title:@"③ 原地开启 5G/VoNR/5GA（保留原生 PRI）"];
+    NSString *posixErr = nil;
+    SA_PrepareDirWritable(kCBRoot, nil, &posixErr);
+    BOOL ok = SA_PrepareDirWritable(kOverlayDir, nil, &posixErr);
+    NSString *failReason = ok ? nil : (posixErr ?: @"Overlay 目录解锁失败");
+    BOOL plmnManual = [info[@"plmnManual"] boolValue];
+    NSString *useMcc = info[@"mccmnc"] ?: @"";
+
+    for (NSString *tp in targets) {
+        if (!ok) break;
+        NSMutableDictionary *fields = [@{
+            @"Show5GStandaloneSwitch": @YES,
+            @"Enable5GStandaloneByDefault": @YES,
+            @"ShowVoNRSwitch": @YES,
+            @"SupportsVoNR": @YES,
+            @"DataIndicatorOverrideForNRMmwave": @"NRCA"
+        } mutableCopy];
+        if (plmnManual && useMcc.length >= 5) {
+            NSDictionary *cur = [NSDictionary dictionaryWithContentsOfFile:tp];
+            if ([cur isKindOfClass:[NSDictionary class]]) {
+                NSString *mcc3 = [useMcc substringToIndex:3];
+                NSString *mnc3 = [NSString stringWithFormat:@"%03ld", (long)[[useMcc substringFromIndex:3] integerValue]];
+                NSString *domain = [NSString stringWithFormat:@"ims.mnc%@.mcc%@.3gppnetwork.org", mnc3, mcc3];
+                if ([cur[@"SupportedSIMs"] isKindOfClass:[NSArray class]] && ![cur[@"SupportedSIMs"] containsObject:useMcc]) {
+                    NSMutableArray *simsArr = [cur[@"SupportedSIMs"] mutableCopy];
+                    [simsArr insertObject:useMcc atIndex:0];
+                    fields[@"SupportedSIMs"] = simsArr;
+                }
+                NSMutableDictionary *imsD = [cur[@"IMSConfig"] isKindOfClass:[NSDictionary class]] ? [cur[@"IMSConfig"] mutableCopy] : [NSMutableDictionary dictionary];
+                NSMutableDictionary *imsSim = [imsD[@"SIM"] isKindOfClass:[NSDictionary class]] ? [imsD[@"SIM"] mutableCopy] : [NSMutableDictionary dictionary];
+                imsSim[@"impuFormat"] = @[@"imsi@carrierDomain"];
+                imsSim[@"impiFormat"] = @"imsi@carrierDomain";
+                imsSim[@"CarrierDomain"] = domain;
+                imsD[@"SIM"] = imsSim;
+                fields[@"IMSConfig"] = imsD;
+                [self log:@"  兼容模式按手动 PLMN（%@）写入 IMS 归属域：%@", useMcc, domain];
+            }
+        }
+        NSUInteger origCnt = 0;
+        NSError *pe = nil;
+        if (![self patchOverlayFileInPlace:tp fields:fields expectedOrigCount:&origCnt error:&pe]) {
+            ok = NO;
+            failReason = pe.localizedDescription ?: [NSString stringWithFormat:@"原地补写 %@ 失败", tp.lastPathComponent];
+            break;
+        }
+        chmod(tp.fileSystemRepresentation, 0644);
+        chown(tp.fileSystemRepresentation, 501, 501);
+        NSDictionary *chk = [NSDictionary dictionaryWithContentsOfFile:tp];
+        [self log:@"  ✅ 原地补写完成：%@（原生 PRI=%@/%@ 原样保留，键数 %lu -> %lu）",
+            tp.lastPathComponent, chk[@"DerPriFileVersion"] ?: @"(无)",
+            [chk[@"DerPriFileName"] isKindOfClass:[NSString class]] ? [(NSString *)chk[@"DerPriFileName"] lastPathComponent] : @"(无)",
+            (unsigned long)origCnt, (unsigned long)chk.count];
+    }
+
+    if (ok) {
+        [self reportProgress:3 total:4 title:@"④ 锁定配置目录防回写"];
+        for (NSString *d in @[kOverlayDir, kBundleLinksDir, kCBLibDir, kPrefsLinkDir]) {
+            if (!SA_ExistsDir(d)) continue;
+            NSString *lw = nil;
+            SA_ApplyDirMode(d, 0555, YES, &lw);
+            struct stat stD;
+            if (SA_Lstat(d, &stD)) {
+                [self log:@"  %@：mode=%04o, uchg=%@%@", d.lastPathComponent, stD.st_mode & 07777,
+                    (stD.st_flags & UF_IMMUT) ? @"有" : @"无", lw.length ? [NSString stringWithFormat:@"（提示：%@）", lw] : @""];
+            }
+        }
+    }
+
+    NSDictionary *sm = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[snapDir stringByAppendingPathComponent:@"manifest.json"]] options:0 error:nil];
+    NSDictionary *rootRec = sm[@"dirs"][kCBRoot];
+    if ([rootRec[@"existed"] boolValue]) {
+        wq_grant(kCBRoot);
+        chflags(kCBRoot.fileSystemRepresentation, 0);
+        chmod(kCBRoot.fileSystemRepresentation, (mode_t)[rootRec[@"mode"] unsignedIntValue]);
+        chflags(kCBRoot.fileSystemRepresentation, (unsigned int)[rootRec[@"flags"] unsignedIntValue]);
+    }
+    [snapDir writeToFile:[root stringByAppendingPathComponent:@"last_install_snapshot.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+
+    if (!ok) {
+        [self log:@"❌ 兼容模式失败（%@），正在自动回滚…", failReason ?: @"未知"];
+        NSError *rbErr = nil;
+        BOOL rbOK = [self restoreFromSnapshotDirUnlocked:snapDir error:&rbErr];
+        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:(failReason ?: @"失败")];
+        if (error) *error = SA_MakeError([NSString stringWithFormat:@"%@（%@）", failReason ?: @"兼容模式未完成", rbOK ? @"已自动恢复原状" : @"请手动点恢复配置"]);
+        return NO;
+    }
+
+    [self reportProgress:4 total:4 title:@"✅ 兼容模式完成，请手动关机再开机"];
+    [self log:@"🎉 卡 %@（%@）老高通兼容模式写入完成（更新 %lu 个 Overlay，原生 PRI 与软链未改动）。请【手动关机再开机】生效。", s, info[@"title"], (unsigned long)targets.count];
+    [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:YES detail:[NSString stringWithFormat:@"更新 %lu 个 Overlay（保留原生 PRI），需手动关机重启", (unsigned long)targets.count]];
+    return YES;
+}
+
 - (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type error:(NSError **)error {
     NSDictionary *compat = [self deviceCompatibilityWithGrant:YES];
+    NSString *mode = compat[@"mode"] ?: @"blocked";
     if (![compat[@"compatible"] boolValue]) {
         NSString *msg = compat[@"reason"] ?: @"当前机型与本工具不匹配，已拦截写入。";
         [self log:@"❌ 机型校验拦截：%@", msg];
         [self recordLastOperationSummary:@"开启 5G/5GA" slot:[self normalizeSlot:slot] carrierType:type ok:NO detail:msg];
         if (error) *error = SA_MakeErrorCode(1010, msg);
         return NO;
+    }
+    if ([mode isEqualToString:@"legacy_overlay_only"]) {
+        return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
     }
     NSString *preType = [[self carrierInfoForSlot:[self normalizeSlot:slot] forcedType:type] objectForKey:@"type"];
     if (![preType isEqualToString:@"cbn"] && [@[@"cmcc", @"unicom", @"telecom"] containsObject:preType]) {
@@ -3335,8 +3556,8 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
     NSString *title = [self carrierTitleForType:cType];
 
     NSDictionary *compat = [self deviceCompatibilityWithGrant:YES];
-    if (![compat[@"compatible"] boolValue]) {
-        NSString *msg = [NSString stringWithFormat:@"%@（兜底底稿为 iPhone 17 / 74.0.2 参数，不可用于非 X80 机型；如你已误刷，请用备份列表里最早的原始快照恢复）", compat[@"reason"] ?: @"当前机型不兼容"];
+    if (![compat[@"canUseOfficialFallback"] boolValue]) {
+        NSString *msg = [NSString stringWithFormat:@"%@（官方纯净兜底底稿为 X80 / iPhone 17 / 74.0.2 参数，不可用于非 X80 机型；如需还原请直接点「恢复配置」或从备份列表选择最早快照）", compat[@"reason"] ?: @"当前机型不支持官方兜底"];
         [self log:@"❌ 官方兜底被机型校验拦截：%@", msg];
         [self recordLastOperationSummary:@"官方兜底恢复" slot:useSlot carrierType:cType ok:NO detail:msg];
         if (error) *error = SA_MakeErrorCode(1010, msg);
@@ -4449,7 +4670,11 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSMutableString *sum = [NSMutableString string];
     [sum appendFormat:@"【5GA助手 v%@ (%@) 一屏摘要】%@\n", [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString], nowStr];
     [sum appendFormat:@"机型：%@ · iOS %@ · 授权：%@\n", machine, iosVer, granted ? @"成功" : @"未通过"];
-    [sum appendFormat:@"兼容：%@\n", [compat[@"compatible"] boolValue] ? @"✅ X80 兼容" : [NSString stringWithFormat:@"❌ %@", compat[@"reason"] ?: @"不兼容"]];
+    NSString *compatMode = compat[@"mode"] ?: @"blocked";
+    NSString *compatLine = [compatMode isEqualToString:@"x80_full"] ? @"✅ X80 完整模式"
+                         : ([compatMode isEqualToString:@"legacy_overlay_only"] ? @"⚠️ 老高通兼容模式（保留原生 PRI，仅改 Overlay）"
+                         : [NSString stringWithFormat:@"❌ %@", compat[@"reason"] ?: @"不兼容"]);
+    [sum appendFormat:@"兼容：%@\n", compatLine];
 
     NSString *lastOp = docs ? [NSString stringWithContentsOfFile:[docs stringByAppendingPathComponent:@"last_op_summary.txt"] encoding:NSUTF8StringEncoding error:nil] : nil;
     if (lastOp.length) {
