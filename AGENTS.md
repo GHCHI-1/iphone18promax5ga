@@ -4,7 +4,7 @@
 修改代码或发布版本前，请先阅读本文件，并按需查阅 [ARCHITECTURE.md](docs/ARCHITECTURE.md)、[PITFALLS.md](docs/PITFALLS.md)、[CHANGELOG.md](CHANGELOG.md)、[STATEMENT.md](STATEMENT.md) 与 [EVIDENCE_TIMELINE.md](docs/EVIDENCE_TIMELINE.md)。
 
 ## 1. 项目概览
-- **目标**：美版 iPhone 18 Pro Max（X80 基带）运营商 5G / 5GA 参数配置工具，纯本地运行、无联网上报，GPL-3.0-or-later。
+- **目标**：iPhone 17 系列 / 美版 iPhone 18 Pro Max（X80 完整模式）及 iPhone 14/15/16 高通系列（老高通 Overlay-only 兼容模式）运营商 5G / 5GA 参数配置工具（C1/C1X/C2 与 ≤iPhone 13 硬拦截），纯本地运行、无联网上报，GPL-3.0-or-later。
 - **技术栈**：Objective-C（ARC，iOS 15.0+）+ `Vendor/WQAccess`（hotd0g / worse_query）。
 - **当前版本**：`1.4.7 (build 20)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
 - **Bundle ID**：`com.cbn5g.helper.orbitb7636514`，显示名：`运营商5GA助手`。
@@ -50,9 +50,9 @@
   ```
 
 ## 5. 发布版本同步清单
-升版时需同步以下 5 处并跑 `python scripts/verify_repo.py`：
+版本号现主要由 `Info.plist` 动态读取，升版时需同步以下位置并跑 `python scripts/verify_repo.py`：
 1. `CBN5GTool/Info.plist`（`CFBundleShortVersionString`、`CFBundleVersion`）
 2. `build_standalone.sh`（version/build 变量、输出名与断言）
-3. `scripts/build_ipa_linux.sh`（默认 fallback version 字符串）
-4. `CBN5GTool/StandaloneEngine.m`（`manual_app_version`、安装横幅、体检报告标题）
-5. `CBN5GTool/ViewController.m`（`CBNTraceLog`、底部版本标签）及 `CHANGELOG.md` / `README.md`
+3. `scripts/build_ipa_linux.sh`（默认 fallback version/build 字符串）
+4. `CBN5GTool/StandaloneEngine.m`（`appVersionDisplay` fallback 字符串）
+5. `CHANGELOG.md`、`README.md` 与 `docs/EVIDENCE_TIMELINE.md`
