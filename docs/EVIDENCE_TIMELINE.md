@@ -21,7 +21,8 @@
 
 | 版本 | 状态 | 源码提交时间（UTC+8） | Commit SHA | GitHub Release 发布时间（UTC+8） | 安装包名称 / 大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **v1.4.5 (build 18)** | 正式 Release（最新，已更新） | `2026-12-29 13:49:56` | [`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`1,126,245` B） | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
+| **v1.4.7 (build 20)** | 正式 Release（最新） | `2026-12-30 13:14:01` | [`7f0b530`](https://github.com/biglod/iphone18promax5ga/commit/7f0b53038b9dc9777daeff4dbe8fa26c5112e62e) | `2026-12-30 13:43:14` | `Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa`（`966,715` B） | `fa4da210abc0c2435fd069953577d43aa77d7ad9706463838edd6d2819f0b184` |
+| **v1.4.5 (build 18)** | 正式 Release（已更新） | `2026-12-29 13:49:56` | [`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`1,126,245` B） | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
 | **v1.4.3 (build 17)** | 正式 Release | `2026-12-29 00:29:28` | [`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56) | `2026-12-29 00:31:18` | `Operator5GA_1.4.3_b17_unsigned.ipa`（`613,722` B） | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
 | **v1.4.2 (build 16)** | 正式 Release | `2026-12-28 17:27:12` | [`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c) | `2026-12-28 21:00:24` | `Operator5GA_1.4.2_b16_unsigned.ipa`（`598,128` B） | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
 | **v1.4.1 (build 15)** | 正式 Release | `2026-12-28 13:02:54` | [`efb6b2b`](https://github.com/biglod/iphone18promax5ga/commit/efb6b2b625c85a0db648d1dcb3aca8e47c55fd81) | `2026-12-28 13:03:10` | `Operator5GA_1.4.1_b15_unsigned.ipa`（`571,157` B） | `fec6562a85149a7605868818196c78684c4c183f88e42404f420c5153e324c16` |
@@ -33,7 +34,7 @@
 
 > 注：`v1.3.1` 与 `v1.3.2` 保留为原始 Git 源码提交记录，未补打伪造日期的历史 Tag。
 
-## 3. 完整提交历史（按时间正序，截至 `e9f0d54`）
+## 3. 完整提交历史（按时间正序，截至 `3d7a159`）
 
 | # | 提交时间（UTC+8） | Commit | 作者 | 摘要 |
 | --- | --- | --- | --- | --- |
@@ -78,6 +79,14 @@
 | 39 | `2026-12-29 11:33:18` | `2c2e0e9` | `biglod` | fix(v1.4.5): detect SIM-sticker long carrier bundle names (46011..._ID-...) and move category decls to clear warnings |
 | 40 | `2026-12-29 12:08:12` | `e3ddc12` | `biglod` | docs: sync v1.4.5 Release metadata after hotfix asset replacement (2c2e0e9) |
 | 41 | `2026-12-29 13:49:56` | `e9f0d54` | `biglod` | feat(v1.4.5): add Option 1 third-party sponsor poster card (exact original poster) |
+| 42 | `2026-12-29 13:58:37` | `ba5e5f8` | `biglod` | docs: sync v1.4.5 Release metadata after sponsor poster card update (e9f0d54) |
+| 43 | `2026-12-29 14:29:26` | `0945f4e` | `wang2gazi` | Update README.md |
+| 44 | `2026-12-29 23:51:32` | `4597523` | `biglod` | feat(v1.4.6): X80+PRI compatibility gate (block 18 Pro C2/Air C1X/<=16), backup/restore hardening, concise diagnostic summary, log tail rotation, actool shrink |
+| 45 | `2026-12-30 12:43:15` | `e366e1e` | `biglod` | feat(v1.4.7): add legacy Qualcomm Overlay-only compatibility mode (preserve native PRI), keep C1/C1X/C2 blocked, fix CBNTrace forward decl |
+| 46 | `2026-12-30 12:51:35` | `8958423` | `biglod` | fix(v1.4.7): fix review P1/P2/P3 findings (legacy status, SIM-sticker overlay helper, 19,3 non-X80 PRI gate, rollback order, trace mutex & quiet grants, Donate retain safety, guide sync) |
+| 47 | `2026-12-30 13:00:52` | `a812b41` | `biglod` | docs: add pre-push code review rule to AGENTS.md |
+| 48 | `2026-12-30 13:14:01` | `7f0b530` | `biglod` | feat(v1.4.7): add main-screen device compatibility pill, friendly model names, and jumpable GuideViewController |
+| 49 | `2026-12-30 13:42:55` | `3d7a159` | `biglod` | Merge remote-tracking branch 'origin/main' |
 
 ## 4. 可核验的内嵌版权标识（自 `a2207fb` / `v1.4.2` 起）
 
