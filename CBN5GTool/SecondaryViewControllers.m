@@ -215,13 +215,12 @@
 - (void)onSave:(UIButton *)sender {
     UIImage *img = [self currentQRImage];
     if (!img) return;
-    sender.enabled = NO;
-    UIImageWriteToSavedPhotosAlbum(img, self, @selector(imgSaved:didFinishSavingWithError:contextInfo:), (__bridge void *)sender);
+    _saveBtn.enabled = NO;
+    UIImageWriteToSavedPhotosAlbum(img, self, @selector(imgSaved:didFinishSavingWithError:contextInfo:), NULL);
 }
 
 - (void)imgSaved:(UIImage *)image didFinishSavingWithError:(NSError *)error contextInfo:(void *)contextInfo {
-    UIButton *b = (__bridge UIButton *)contextInfo;
-    b.enabled = YES;
+    _saveBtn.enabled = YES;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:(error ? @"保存未成功" : @"已保存到相册") message:(error ? error.localizedDescription : @"可在相册中查看收款码。") preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];

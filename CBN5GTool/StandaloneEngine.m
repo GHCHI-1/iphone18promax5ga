@@ -288,7 +288,7 @@ static BOOL SA_WriteInPlace(NSString *path, NSData *data, NSString **errOut) {
     if (exists) {
         // 先尝试轻量解锁（若当前进程恰好是属主则无需替换 inode）
         struct stat stNow;
-        if (SA_Lstat(path, &stNow) && S_ISREG(st.st_mode)) {
+        if (SA_Lstat(path, &stNow) && S_ISREG(stNow.st_mode)) {
             if (stNow.st_flags & UF_IMMUT) chflags(cpath, stNow.st_flags & ~UF_IMMUT);
             if ((stNow.st_mode & 0200) == 0) chmod(cpath, 0644);
         }
@@ -758,6 +758,13 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         }
     }
 
+    BOOL priExplicitUnknownNonX80 = NO;
+    if (priName.length > 0 && [priName rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound && [priName rangeOfString:@"overrides_D"].location == NSNotFound) {
+        priExplicitUnknownNonX80 = YES;
+    } else if (boardHint.length > 0 && ![knownX80Boards containsObject:boardHint] && ![boardHint hasPrefix:@"D"]) {
+        priExplicitUnknownNonX80 = YES;
+    }
+
     NSString *mode = @"blocked";
     BOOL compatible = NO;
     BOOL canFallback = NO;
@@ -774,6 +781,9 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         reason = [NSString stringWithFormat:@"老高通兼容模式（%@%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。",
                   machine.length ? machine : @"未知",
                   legacyHint.length ? [NSString stringWithFormat:@" · %@", legacyHint] : @""];
+    } else if (priExplicitUnknownNonX80) {
+        reason = [NSString stringWithFormat:@"当前设备 %@ 检测到非 X80 板号/PRI（%@ / %@），可能是非美版 C2 或其他基带变体，已安全拦截。",
+                  machine.length ? machine : @"未知", boardHint.length ? boardHint : @"-", priName.length ? priName.lastPathComponent : @"-"];
     } else if (machineKnownX80 || priConfirmedX80) {
         mode = @"x80_full";
         compatible = YES;
@@ -1304,7 +1314,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     for (NSString *f in files) {
         if (![f hasSuffix:@".plist"] || ![f hasPrefix:@"device+carrier+"]) continue;
         for (NSString *code in mccList) {
-            if ([f hasPrefix:[NSString stringWithFormat:@"device+carrier+%@+", code]]) {
+            if (SA_OverlayNameMatchesMCC(f, code)) {
                 [out addObject:[kOverlayDir stringByAppendingPathComponent:f]];
                 break;
             }
@@ -1433,27 +1443,22 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     return wq_hotdog_set_carrier_url(url);
 }
 
-// 对 Carrier Bundles 根目录与所有关键目录申请访问授权
+// 对 Carrier Bundles 根目录与所有关键目录申请访问授权（仅在失败或异常时写 trace，避免轮询刷屏）
 - (BOOL)ensureBaseGrants {
-    CBNTraceLog(@"ensureBaseGrants enter");
     @try {
         SA_GrantUpTree(kCBRoot);
-        CBNTraceLog(@"  SA_GrantUpTree(kCBRoot) done, calling wq_grant(kCBRoot)");
         BOOL okRoot = wq_grant(kCBRoot);
-        CBNTraceLog(@"  wq_grant(kCBRoot) => %d", okRoot);
         SA_GrantUpTree(kOverlayDir);
-        CBNTraceLog(@"  SA_GrantUpTree(kOverlayDir) done, calling wq_grant(kOverlayDir)");
         BOOL okOv = wq_grant(kOverlayDir);
-        CBNTraceLog(@"  wq_grant(kOverlayDir) => %d", okOv);
         for (NSString *d in @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kQPEDir]) {
             struct stat st;
-            if (SA_Lstat(d, &st)) {
-                CBNTraceLog(@"  wq_grant(%@)", d.lastPathComponent);
-                wq_grant(d);
-            }
+            if (SA_Lstat(d, &st)) wq_grant(d);
         }
-        CBNTraceLog(@"ensureBaseGrants exit => %d", (okRoot && okOv));
-        return okRoot && okOv;
+        BOOL ok = okRoot && okOv;
+        if (!ok) {
+            CBNTraceLog(@"ensureBaseGrants failed: okRoot=%d okOv=%d", okRoot, okOv);
+        }
+        return ok;
     } @catch (NSException *ex) {
         CBNTraceLog(@"ensureBaseGrants caught NSException: %@ - %@", ex.name, ex.reason);
         [self log:@"⚠️ 沙盒授权过程捕获异常（已拦截未闪退）：%@", ex.reason ?: @"未知异常"];
@@ -1563,6 +1568,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
         BOOL anyOvRead = NO;
         BOOL foundReady = NO;
+        BOOL legacyReady = NO;
+        BOOL isLegacyMode = [[self deviceCompatibilityInfo][@"mode"] isEqualToString:@"legacy_overlay_only"];
         NSString *priVer = @"";
         NSString *priName = @"";
         NSString *matchedFile = @"";
@@ -1579,6 +1586,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             BOOL def = [d[@"Enable5GStandaloneByDefault"] boolValue];
             BOOL sa = sw || def;
             BOOL nrca = ([d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] && [(NSString *)d[@"DataIndicatorOverrideForNRMmwave"] length] > 0);
+            BOOL vonrSw = [d[@"ShowVoNRSwitch"] boolValue];
+            BOOL vonrSup = [d[@"SupportsVoNR"] boolValue];
 
             BOOL priMatch = NO;
             if (pn.length > 0) {
@@ -1593,16 +1602,18 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                     }
                 }
             }
-            if (priMatch) {
+            BOOL legacySwitchesReady = (isLegacyMode && sw && def && nrca && vonrSw && vonrSup);
+            if (priMatch || legacySwitchesReady) {
                 foundReady = YES;
-                priVer = pv.length ? pv : kTargetPRIVersion;
-                priName = pn;
+                legacyReady = (!priMatch && legacySwitchesReady);
+                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : kTargetPRIVersion);
+                priName = pn.length ? pn : @"原生PRI";
                 matchedFile = p.lastPathComponent;
                 saOn = sa;
                 saSwitchOn = sw;
                 saDefaultOn = def;
                 nrcaOn = nrca;
-                vonrOn = [d[@"ShowVoNRSwitch"] boolValue];
+                vonrOn = vonrSw;
                 effOvPath = p;
                 break;
             } else if (effOvPath.length == 0 || [effOvPath isEqualToString:primaryOv]) {
@@ -1613,7 +1624,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 saSwitchOn = sw;
                 saDefaultOn = def;
                 nrcaOn = nrca;
-                vonrOn = [d[@"ShowVoNRSwitch"] boolValue];
+                vonrOn = vonrSw;
                 effOvPath = p;
             }
         }
@@ -1622,7 +1633,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         BOOL configLooksReady = (ovReadable && foundReady);
         NSString *summary = nil;
         if (configLooksReady) {
-            summary = [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
+            summary = legacyReady
+                ? [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI）", info[@"title"], s]
+                : [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
             if (!priVer.length) priVer = @"6.2.162";
         } else if (ovReadable) {
             summary = [NSString stringWithFormat:@"%@ 当前为系统原生配置（卡 %@）", info[@"title"], s];
@@ -1648,6 +1661,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
         return @{
             @"ok": @(configLooksReady),
+            @"legacy_compat": @(legacyReady),
             @"ov_readable": @(ovReadable),
             @"grant_ok": @(ovReadable),
             @"carrier_title": info[@"title"] ?: @"未识别运营商",
@@ -2187,6 +2201,15 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         }
     }
 
+    if (!ok) {
+        [self log:@"❌ 兼容模式失败（%@），正在自动回滚…", failReason ?: @"未知"];
+        NSError *rbErr = nil;
+        BOOL rbOK = [self restoreFromSnapshotDirUnlocked:snapDir error:&rbErr];
+        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:(failReason ?: @"失败")];
+        if (error) *error = SA_MakeError([NSString stringWithFormat:@"%@（%@）", failReason ?: @"兼容模式未完成", rbOK ? @"已自动恢复原状" : @"请手动点恢复配置"]);
+        return NO;
+    }
+
     NSDictionary *sm = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[snapDir stringByAppendingPathComponent:@"manifest.json"]] options:0 error:nil];
     NSDictionary *rootRec = sm[@"dirs"][kCBRoot];
     if ([rootRec[@"existed"] boolValue]) {
@@ -2196,15 +2219,6 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         chflags(kCBRoot.fileSystemRepresentation, (unsigned int)[rootRec[@"flags"] unsignedIntValue]);
     }
     [snapDir writeToFile:[root stringByAppendingPathComponent:@"last_install_snapshot.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-
-    if (!ok) {
-        [self log:@"❌ 兼容模式失败（%@），正在自动回滚…", failReason ?: @"未知"];
-        NSError *rbErr = nil;
-        BOOL rbOK = [self restoreFromSnapshotDirUnlocked:snapDir error:&rbErr];
-        [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:(failReason ?: @"失败")];
-        if (error) *error = SA_MakeError([NSString stringWithFormat:@"%@（%@）", failReason ?: @"兼容模式未完成", rbOK ? @"已自动恢复原状" : @"请手动点恢复配置"]);
-        return NO;
-    }
 
     [self reportProgress:4 total:4 title:@"✅ 兼容模式完成，请手动关机再开机"];
     [self log:@"🎉 卡 %@（%@）老高通兼容模式写入完成（更新 %lu 个 Overlay，原生 PRI 与软链未改动）。请【手动关机再开机】生效。", s, info[@"title"], (unsigned long)targets.count];
@@ -2292,7 +2306,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         if (![f hasPrefix:@"device+carrier+"] || ![f hasSuffix:@".plist"]) continue;
         BOOL matchMCC = NO;
         for (NSString *mc in mccList) {
-            if ([f hasPrefix:[NSString stringWithFormat:@"device+carrier+%@+", mc]]) { matchMCC = YES; break; }
+            if (SA_OverlayNameMatchesMCC(f, mc)) { matchMCC = YES; break; }
         }
         if (matchMCC) {
             NSString *fp = [kOverlayDir stringByAppendingPathComponent:f];
@@ -2302,7 +2316,6 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
     // 已搭好软链架子判断（任一核心软链已建立即认为有现成架子，绝不重写其指向）
     BOOL hasExistingLinkScaffold = (t_cb.length > 0 || t_ob.length > 0 || t_cp.length > 0 || t_op.length > 0);
-    BOOL hasExistingOverlayForCarrier = (targetSet.count > 0);
 
     if (hasExistingLinkScaffold) {
         [self log:@"检测到本卡已有卡贴/系统软链架子 → 保留全部现有软链指向，不删除、不重写（避免触发 DomainSymlink 校验回退）。"];
@@ -4679,7 +4692,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSString *lastOp = docs ? [NSString stringWithContentsOfFile:[docs stringByAppendingPathComponent:@"last_op_summary.txt"] encoding:NSUTF8StringEncoding error:nil] : nil;
     if (lastOp.length) {
         NSString *one = [[lastOp stringByReplacingOccurrencesOfString:@"\n" withString:@" | "] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        if (one.length > 140) one = [[one substringToIndex:140] stringByAppendingString:@"…"];
+        if (one.length > 220) one = [[one substringToIndex:220] stringByAppendingString:@"…"];
         [sum appendFormat:@"最近操作：%@\n", one];
     }
 

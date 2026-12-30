@@ -24,10 +24,12 @@
 #include <stdio.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <pthread.h>
 #include <time.h>
 
 static const unsigned long long kCBNBootTraceMaxBytes = 256ULL * 1024ULL;
 static const unsigned long long kCBNBootTraceKeepBytes = 128ULL * 1024ULL;
+static pthread_mutex_t g_traceLogMutex = PTHREAD_MUTEX_INITIALIZER;
 
 static void cbn_write_cstr(int fd, const char *s);
 
@@ -100,6 +102,7 @@ void CBNTraceLog(NSString *fmt, ...) {
     cbn_set_step(cstr);
     NSLog(@"[CBNTrace] %@", msg);
 
+    pthread_mutex_lock(&g_traceLogMutex);
     cbn_trim_file_if_needed(g_bootPath, kCBNBootTraceMaxBytes, kCBNBootTraceKeepBytes);
     int fd = open(g_bootPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) {
@@ -113,6 +116,7 @@ void CBNTraceLog(NSString *fmt, ...) {
         cbn_write_cstr(fd, "\n");
         close(fd);
     }
+    pthread_mutex_unlock(&g_traceLogMutex);
 }
 
 static void cbn_signal_handler(int sig, siginfo_t *info, void *ctx) {
@@ -196,7 +200,7 @@ static NSString *cbn_read_tail_utf8(NSString *path, unsigned long long maxBytes)
     NSData *clean = (start > 0) ? [tail subdataWithRange:NSMakeRange(start, tail.length - start)] : tail;
     NSString *s = [[NSString alloc] initWithData:clean encoding:NSUTF8StringEncoding];
     if (!s) s = [[NSString alloc] initWithData:clean encoding:NSISOLatin1StringEncoding];
-    return s ? [@"…（仅附末尾 64 KB）…\n" stringByAppendingString:s] : nil;
+    return s ? [NSString stringWithFormat:@"…（仅附末尾 %llu KB）…\n%@", maxBytes / 1024ULL, s] : nil;
 }
 
 NSString *CBNExportDiagnostics(void) {

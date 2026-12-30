@@ -46,6 +46,7 @@
 @interface ViewController ()
 @property (atomic, assign) BOOL cancelAccessRequested;
 @property (atomic, assign) BOOL inWritePhase;
+@property (atomic, assign) BOOL lastGrantOK;
 @end
 
 @implementation ViewController {
@@ -62,7 +63,6 @@
     NSString *_activeSlot;
     BOOL _refreshInFlight;
     BOOL _autoWarmTried;
-    BOOL _lastGrantOK;
     BOOL _assetCheckDone;
     NSTimer *_statusTimer;
     UILabel *_backupSubLabel;
@@ -164,14 +164,14 @@
     SimCardBox *b = (gr.view.tag == 11) ? _box2 : _box1;
     b.statusLabel.text = @"正在刷新状态…";
     b.statusLabel.textColor = CBNBlue();
-    _lastGrantOK = NO;
+    self.lastGrantOK = NO;
     __weak typeof(self) ws = self;
     dispatch_async(workQueue, ^{
         ViewController *s = ws;
         if (!s) return;
         BOOL okA = NO;
         @try { okA = [s->eng ensureSystemAccessOnce]; } @catch (__unused NSException *e) {}
-        s->_lastGrantOK = okA;
+        s.lastGrantOK = okA;
         [s refreshBothSlotsReadOnly];
     });
 }
@@ -459,7 +459,7 @@
     _refreshInFlight = YES;
     @try {
         // 已成功授权且读取正常时复用进程级授权，避免每 3 秒重复调用 ensureSystemAccess
-        BOOL accessOK = _lastGrantOK;
+        BOOL accessOK = self.lastGrantOK;
         if (!accessOK) {
             @try { accessOK = [eng ensureSystemAccess]; } @catch (__unused NSException *e) { accessOK = NO; }
             if (!accessOK && !_autoWarmTried) {
@@ -489,7 +489,7 @@
                 st2 = [eng statusWithSlot:@"2" carrierType:_manualType2];
             }
         } @catch (__unused NSException *e) {}
-        _lastGrantOK = accessOK;
+        self.lastGrantOK = accessOK;
 
         __weak typeof(self) ws = self;
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -514,8 +514,9 @@
     if ([cType isEqualToString:@"unknown"]) title = @"未识别";
 
     BOOL ready = [st[@"ok"] boolValue];
+    BOOL legacyReady = [st[@"legacy_compat"] boolValue];
     BOOL ovRead = [st[@"ov_readable"] boolValue];
-    NSString *newStatusText = ready ? @"已开启 5G/5GA" : (!ovRead ? @"读取中（点此刷新）" : @"未开启");
+    NSString *newStatusText = ready ? (legacyReady ? @"兼容模式已开启" : @"已开启 5G/5GA") : (!ovRead ? @"读取中（点此刷新）" : @"未开启");
     UIColor *newColor = ready ? CBNGreen() : (!ovRead ? [UIColor systemOrangeColor] : CBNSub());
     NSString *newIcon = ready ? @"checkmark.circle.fill" : (!ovRead ? @"arrow.clockwise" : @"circle");
 
@@ -540,7 +541,11 @@
     NSString *simMc = st[@"sim_mccmnc"] ?: @"";
     NSMutableString *sub = [NSMutableString string];
     if (ready) {
-        if (ovVer.length) [sub appendString:ovVer];
+        if (legacyReady) [sub appendString:@"保留原生 PRI"];
+        if (ovVer.length) {
+            if (sub.length) [sub appendString:@" · "];
+            [sub appendString:ovVer];
+        }
         if (st[@"sa_switch_on"] != nil) {
             if (sub.length) [sub appendString:@" · "];
             [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G" : @"⚠️ 独立5G隐藏")];
@@ -1094,7 +1099,8 @@
         "## 6. 四家方案、开关与备份恢复说明\n"
         "• 移动 / 联通 / 电信 / 广电：四家均已打开「独立 5G（SA）」和「独立 5G 语音（VoNR）」开关并保留 5GA（NRCA）标识；广电已补齐完整 IMSConfig 参数。\n"
         "• 自动兼容多版本 Overlay：除预设 73.0 / 74.0 / 74.0.2 外，还会自动识别当前软链与目录中存在的同运营商版本号（如后续系统升级的新版本）一并同步写入，卡片副行直接显示当前生效版本与锁状态。\n"
-        "• 安全备份与恢复：支持备注快照、SHA-256 校验、导出/导入 .cbnbackup.json 与清理旧自动快照（保留基线、全部手动和最近 3 份自动）。若旧基线被 1.3.4～1.3.9 等废弃版本污染，可使用「官方纯净底稿（兜底）」的「常规还原」；仍无效时再用「强力重置」（会清除自建目录与死软链，有锁卡贴机慎用）。\n"
+        "• 机型分级策略：iPhone 17 系列与美版 18 Pro Max（X80 基带）走完整 6.2.162 方案；iPhone 14/15/16 高通系列走「老高通兼容模式」（保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关，不支持官方兜底）；16e（C1）、iPhone Air（C1X）、18 Pro（C2）及 13 以下暂拦截。\n"
+        "• 安全备份与恢复：支持备注快照、SHA-256 校验、导出/导入 .cbnbackup.json 与清理旧自动快照（保留基线、全部手动和最近 3 份自动）；重装或换签名工具会清空本地备份，重要配置请先导出。若旧基线被废弃版本污染，X80 机型可使用「官方纯净底稿（兜底）」。\n"
         "• 卡片「恢复配置」只还原当前这一张卡的软链与配置，不回滚另一张卡的配置内容。\n\n"
         "## 7. 双卡打电话时另一张卡无服务 / 30 秒变无服务 / 提示无法上网？\n"
         "• iPhone 是双卡双待单通（DSDS），并非双通：一张卡通话占住射频时，另一张卡没信号或约 20～30 秒后变「无服务」属正常硬件机制，挂断后几秒内会自动恢复。\n"
@@ -1105,7 +1111,7 @@
         "## 9. 签名到期了，5GA 会失效吗？\n"
         "不会。配置已经写进手机系统运营商目录，App 过期打不开也不影响 5G/5GA。只有想重新写入或恢复时，才需要用新签名重新安装（同包名覆盖安装，原备份不丢）。\n\n"
         "## 10. 怎么把日志或体检报告发给作者排查？\n"
-        "• 无需数据线（推荐）：点右上角「日志」，选「执行」或「体检」（点下方「体检」按钮可先生成最新报告），再点右上角分享按钮直接发送 .txt 文件；点「自检」可核对 27 项内置素材完整性。\n"
+        "• 无需数据线（推荐）：点右上角「日志」，点下方「体检」即可自动生成一屏「摘要」（默认页，15～22 行发微信 / 酷安不截断），可直接点「复制」；需要完整信息时点右上角分享 →「导出完整诊断包（推荐）」发送 .txt 文件。点「自检」可核对 27 项内置素材完整性。\n"
         "• 数据线 USB 通道：连接电脑并保持本 App 在前台亮屏，可直接读取 engine_log.txt 与 deep_diag_latest.txt。";
     [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"问题指南" reportText:g] animated:YES];
 }
