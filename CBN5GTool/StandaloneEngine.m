@@ -2279,9 +2279,17 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [self log:@"  已解析系统漫游 PRI：%@ (ver=%@)", npRel.lastPathComponent, npVer];
 
     [self reportProgress:1 total:4 title:@"② 自动备份当前配置"];
-    NSString *root = [self safeBackupsRootDir];
-    if (![self ensureOriginalBaselineOnce:root]) {
-        [self log:@"  提示：未能新建 original_baseline，继续保存本次快照。"];
+    NSString *root = [self backupsRootDir];
+    NSString *baseDir = [root stringByAppendingPathComponent:@"original_baseline"];
+    if (![NSFileManager.defaultManager fileExistsAtPath:[baseDir stringByAppendingPathComponent:@"manifest.json"]]) {
+        if (![self recordSnapshotForDirs:[self allKnownBackupDirs]
+                                   links:[self allKnownBackupLinks]
+                                overlays:[self allKnownBackupOverlays]
+                              extraFiles:[self allKnownBackupExtraFiles]
+                               backupDir:baseDir]) {
+            if (error) *error = SA_MakeErrorCode(1002, @"原始基线备份保存失败，已安全中止（未改动手机）。");
+            return NO;
+        }
     }
     NSString *ts = [NSString stringWithFormat:@"%f", [NSDate date].timeIntervalSince1970];
     NSString *snapDir = [root stringByAppendingPathComponent:[@"install_" stringByAppendingString:ts]];
@@ -2292,6 +2300,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         if (error) *error = SA_MakeErrorCode(1002, @"写入前快照保存失败，已安全中止（未改动手机）。");
         return NO;
     }
+    [self writeCreatedFiles:@[] dirs:@[] toSnapshotDir:snapDir mergeWithBaseline:YES];
 
     [self reportProgress:2 total:4 title:@"③ 原地注入漫游 SA 与 SA on Wi-Fi"];
     NSString *posixErr = nil;
