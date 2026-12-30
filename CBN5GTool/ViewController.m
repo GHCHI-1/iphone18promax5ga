@@ -761,8 +761,9 @@
     NSString *alertTitle = isLegacy
         ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
         : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title];
+    NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
     NSString *alertMsg = isLegacy
-        ? [NSString stringWithFormat:@"检测到 %@ 为老高通机型（非 X80）。将【保留本机原生 PRI 与软链不动】，不写入 X80 的 6.2.162 文件，仅开启独立 5G / VoNR / 5GA 开关。\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", compat[@"machine"] ?: @"当前设备"]
+        ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason]
         : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。";
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg
@@ -1044,8 +1045,10 @@
     NSString *machine = c[@"machine"] ?: @"-";
     NSString *board = [c[@"boardHint"] length] ? c[@"boardHint"] : @"待授权读取";
     NSString *priV = [c[@"priVersion"] length] ? c[@"priVersion"] : @"默认/未声明";
+    NSString *priN = [c[@"priName"] isKindOfClass:[NSString class]] ? [(NSString *)c[@"priName"] lastPathComponent] : @"";
+    NSString *priLine = priN.length ? [NSString stringWithFormat:@"%@（%@）", priV, priN] : priV;
     NSString *msg = [NSString stringWithFormat:@"设备：%@（%@）\n板号：%@ · PRI：%@\n\n%@",
-                     name, machine, board, priV, c[@"reason"] ?: @""];
+                     name, machine, board, priLine, c[@"reason"] ?: @""];
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"机型与基带识别" message:msg preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"查看支持机型" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {

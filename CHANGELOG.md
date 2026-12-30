@@ -20,6 +20,7 @@
 - **修实恢复吞错与目录重新锁死**：`restoreFromSnapshotDirUnlocked:` 全面检查 `SA_PrepareDirWritable`、全部 `unlink()` 及 `chflags`/`chmod` 返回值；恢复后公共工作目录保持 `0755` 未锁状态，防止脏基线里的 `0555+uchg` 被原样锁死；`restoreForSlot:` 改为按目录键逐个补齐原始权限。
 - **备份清单升级与校验加固**：`manifest.json`（v7）补记 `hw_machine`、`ios_version`、`slot`、`carrier_type` 与 `is_dirty_baseline`（自动检测 `CarrierLab`/`*5GA.bundle` 或 `0555+uchg` 脏基线并标红提示）；路径统一经 `SA_NormalizePrivateVar` 归一化；`verifyBackupAtPath:` 强制要求 `overlays`/`extra_files` 含非空 `sha256`；`importBackupFromURL:` 校验机型一致并收紧为已知 `Carrier Bundles` 子目录白名单；备份页提示重装/换签名会清空本地备份。
 - **日志滚动与导出重构**：`engine_log.txt` 增加完整日期（`yyyy-MM-dd HH:mm:ss.SSS`），超 `512 KB` 时按行尾留 `256 KB`（不再整份清空），缩短 Overlay 路径日志；`boot_trace.log` 增加 `256 KB` 上限；`CBNExportDiagnostics()` 汇总摘要、最近操作、体检、运行日志尾部与崩溃轨迹；日志页 Tab 重命名为 `摘要 / 体检 / 执行 / 启动 / 异常`（有摘要时默认打开摘要），显示文件更新时间，右上角分享支持「导出完整诊断包」。
+- **紧急修复（同版本资产热更新）**：修复部分搭载旧运营商包（如 `72.0.1`）的美版 `iPhone19,3`（`iPhone 18 Pro Max`）与 `iPhone18,x` 因 `priLooksLegacyQcom` 优先级高于 `machineKnownX80` 被误降级为「老高通兼容模式」的问题；`priExplicitUnknownNonX80` 改为逐个核查全部 4 个软链（防止副卡非 X80/C2 变体被主卡遮蔽）并在拦截提示中展示实际异常板号/PRI；兼容模式弹窗改为展示真实 `compat[@"reason"]`，顶部机型胶囊详情补充 `DerPriFileName` 文件名便于排查。
 
 ## [1.4.5] (build 18) - 2026-12-29
 

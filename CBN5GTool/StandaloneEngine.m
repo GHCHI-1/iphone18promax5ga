@@ -717,8 +717,8 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 }
 
 // 机型与基带三档校验：
-// 1) x80_full：iPhone 17 系列（18,1/18,2/18,3）与 iPhone 18 Pro Max（19,3）且未见旧板号/旧 PRI -> 写完整 6.2.162 PRI + 官方 Overlay；
-// 2) legacy_overlay_only：iPhone 14/15/16 高通系列（14,7/14,8/15,x/16,x/17,1..17,4）-> 保留原生 PRI 与软链不动，仅安全开启 Overlay 5G/VoNR/5GA 开关；
+// 1) x80_full：iPhone 17 系列（18,1/18,2/18,3）与 iPhone 18 Pro Max（19,3），且未见非 X80/非旧高通的未知板号或 PRI（如非美版 C2）-> 写完整 6.2.162 PRI + 官方 Overlay；
+// 2) legacy_overlay_only：iPhone 14/15/16 高通系列（14,7/14,8/15,x/16,x/17,1..17,4），或未收录机型但 PRI/板号呈旧高通特征 -> 保留原生 PRI 与软链不动，仅安全开启 Overlay 5G/VoNR/5GA 开关；
 // 3) blocked：16e（17,5 C1）、iPhone Air（18,4 C1X）、18 Pro（19,2 C2）、iPhone 13 及更早与未核验机型 -> 硬拦截。
 - (NSDictionary *)deviceCompatibilityInfo {
     return [self deviceCompatibilityWithGrant:NO];
@@ -761,6 +761,9 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     NSString *priName = @"";
     BOOL priConfirmedX80 = NO;
     BOOL priLooksLegacyQcom = NO;
+    BOOL priExplicitUnknownNonX80 = NO;
+    NSString *unknownBoardHint = @"";
+    NSString *unknownPriName = @"";
     NSString *legacyHint = nil;
 
     for (NSString *sl in @[@"1", @"2"]) {
@@ -778,26 +781,32 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
             if (bd.length && [bd hasPrefix:@"D"]) {
                 priLooksLegacyQcom = YES;
-                legacyHint = [NSString stringWithFormat:@"旧代板号 %@", bd];
+                if (!legacyHint.length) legacyHint = [NSString stringWithFormat:@"旧代板号 %@", bd];
             } else if (pn.length && [pn rangeOfString:@"overrides_D"].location != NSNotFound) {
                 priLooksLegacyQcom = YES;
-                legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pn.lastPathComponent];
+                if (!legacyHint.length) legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pn.lastPathComponent];
             } else if (pv.length && ([pv hasPrefix:@"5."] || [pv hasPrefix:@"6.0."] || [pv hasPrefix:@"6.1."])) {
                 priLooksLegacyQcom = YES;
-                legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pv];
+                if (!legacyHint.length) legacyHint = [NSString stringWithFormat:@"原生 PRI %@", pv];
             } else if (pn.length && [pn rangeOfString:@"overrides_V53_V54_V57.der.pri"].location != NSNotFound && [pv hasPrefix:@"6.2."]) {
                 priConfirmedX80 = YES;
             } else if (bd.length && [knownX80Boards containsObject:bd]) {
                 priConfirmedX80 = YES;
             }
-        }
-    }
 
-    BOOL priExplicitUnknownNonX80 = NO;
-    if (priName.length > 0 && [priName rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound && [priName rangeOfString:@"overrides_D"].location == NSNotFound) {
-        priExplicitUnknownNonX80 = YES;
-    } else if (boardHint.length > 0 && ![knownX80Boards containsObject:boardHint] && ![boardHint hasPrefix:@"D"]) {
-        priExplicitUnknownNonX80 = YES;
+            // 逐个检查全部 4 个软链，避免副卡为非 X80/非旧高通（如 C2）时被主卡遮蔽
+            if (!priExplicitUnknownNonX80) {
+                if (pn.length > 0 && [pn rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound && [pn rangeOfString:@"overrides_D"].location == NSNotFound) {
+                    priExplicitUnknownNonX80 = YES;
+                    unknownBoardHint = bd ?: @"";
+                    unknownPriName = pn;
+                } else if (bd.length > 0 && ![knownX80Boards containsObject:bd] && ![bd hasPrefix:@"D"]) {
+                    priExplicitUnknownNonX80 = YES;
+                    unknownBoardHint = bd;
+                    unknownPriName = pn ?: @"";
+                }
+            }
+        }
     }
 
     NSString *mode = @"blocked";
@@ -809,7 +818,8 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
                         : ([machine isEqualToString:@"iPhone18,4"] ? @"（iPhone Air 为 C1X 基带）"
                         : ([machine isEqualToString:@"iPhone17,5"] ? @"（iPhone 16e 为 C1 基带）" : @""));
         reason = [NSString stringWithFormat:@"当前机型 %@%@ 不在支持范围内；为避免基带不匹配造成无服务，已拦截写入。", machine.length ? machine : @"未知", extra];
-    } else if (machineKnownLegacy || priLooksLegacyQcom) {
+    } else if (machineKnownLegacy || (!machineKnownX80 && priLooksLegacyQcom)) {
+        // 已知 X80 硬件（如美版 iPhone19,3 搭载 72.0.1 旧运营商包）绝不被 PRI 版本前缀或旧代特征误降级为老高通兼容模式
         mode = @"legacy_overlay_only";
         compatible = YES;
         canFallback = NO;
@@ -818,7 +828,9 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
                   legacyHint.length ? [NSString stringWithFormat:@" · %@", legacyHint] : @""];
     } else if (priExplicitUnknownNonX80) {
         reason = [NSString stringWithFormat:@"当前设备 %@ 检测到非 X80 板号/PRI（%@ / %@），可能是非美版 C2 或其他基带变体，已安全拦截。",
-                  machine.length ? machine : @"未知", boardHint.length ? boardHint : @"-", priName.length ? priName.lastPathComponent : @"-"];
+                  machine.length ? machine : @"未知",
+                  unknownBoardHint.length ? unknownBoardHint : @"-",
+                  unknownPriName.length ? unknownPriName.lastPathComponent : @"-"];
     } else if (machineKnownX80 || priConfirmedX80) {
         mode = @"x80_full";
         compatible = YES;
