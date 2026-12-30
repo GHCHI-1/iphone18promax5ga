@@ -219,6 +219,10 @@ with zipfile.ZipFile(ipa_path, "r") as zf:
     exe_arc = f"Payload/{exe_name}.app/{exe_name}"
     assert exe_arc in names
     assert f"Payload/{exe_name}.app/sponsor_banner.jpg" in names, "Missing sponsor_banner.jpg"
+    for req in ("cuniq_bundle_carrier.plist", "cuniq_bundle_info.plist", "cuniq_bundle_root_override.plist",
+                "cuniq_pri.der.pri", "cuniq_sig_common.plist", "cuniq_sig_override.plist",
+                "cuniq_official_742_clean.plist"):
+        assert f"Payload/{exe_name}.app/{req}" in names, f"Missing {req}"
     exe_mode = (zf.getinfo(exe_arc).external_attr >> 16) & 0o777
     assert exe_mode == 0o755
     forbidden = [n for n in names if "_CodeSignature" in n or n.endswith((".mobileprovision", ".pem", ".p12", ".key"))]

@@ -40,8 +40,8 @@ META_OUT="$(python3 - "$SRC/CBN5GTool/Info.plist" <<'PY'
 import os, plistlib, sys
 with open(sys.argv[1], "rb") as fp:
     pl = plistlib.load(fp)
-ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.7"))
-bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "20"))
+ver = os.environ.get("APP_VERSION") or str(pl.get("CFBundleShortVersionString", "1.4.8"))
+bld = os.environ.get("APP_BUILD") or str(pl.get("CFBundleVersion", "21"))
 exe = str(pl.get("CFBundleExecutable", "CBN5GTool"))
 bid = str(pl.get("CFBundleIdentifier", "com.cbn5g.helper.orbitb7636514"))
 print(f"{ver}\n{bld}\n{exe}\n{bid}")
@@ -194,6 +194,13 @@ required = [
     "cmcc_sig_override.plist",
     "cmcc_official_base.plist",
     "unicom_pri.der.pri",
+    "cuniq_bundle_carrier.plist",
+    "cuniq_bundle_info.plist",
+    "cuniq_bundle_root_override.plist",
+    "cuniq_pri.der.pri",
+    "cuniq_sig_common.plist",
+    "cuniq_sig_override.plist",
+    "cuniq_official_742_clean.plist",
     "telecom_pri.der.pri",
     "cbn_official_6162.der.pri",
     "cbn_official_base.plist",

@@ -176,7 +176,7 @@
                     @"color": CBNBlue(),
                     @"actionTitle": @"打开本 App 系统设置",
                     @"actionKind": @"settings",
-                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）→ 选「启用 5G」或「自动 5G」，等 1～2 分钟注册。\n\n## 3. 没有 5GA 标怎么办\n5GA 需要当地基站开通 3CC / 5G-A（如 n41 / n79 多载波聚合）且信号良好；普通 5G 覆盖区只显示 5G 属正常现象。"
+                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）→ 选「启用 5G」或「自动 5G」，等 1～2 分钟注册。\n\n## 3. 分开看「配置状态」与「蜂窝制式」\n主页上方「当前蜂窝制式」显示的是 iOS 系统实时报告的制式（4G LTE / 5G NSA / 5G NR），不代表物理卡槽序号；即使写入完成或显示 5G NR，是否显示 5GA 仍取决于当地基站是否开通 3CC / 5G-A（如 n41 / n79 多载波聚合）。"
                 },
                 @{
                     @"id": @"no_service",
@@ -256,7 +256,7 @@
                     @"color": [UIColor systemOrangeColor],
                     @"actionTitle": @"前往安全备份与恢复",
                     @"actionKind": @"backups",
-                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 卸载重装会清空本地备份\n删除 App 或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有备份。重要配置请先导出 .cbnbackup.json 保存。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复配置」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
+                    @"body": @"# 备份失效 / 重装丢失 / 兜底还原\n\n## 1. 区分「卸载 App」与「删除 App」\niOS 的「卸载 App」会保留文稿与数据；「删除 App」或更换签名工具（Bundle ID 变更）会直接清空 Documents 里的所有本地备份。重要配置请先点选备份 →「导出到文件」，存到 iCloud 云盘或其他独立位置（备份含线路信息，请勿公开分享）。\n\n## 2. 恢复前自动留安全点\n无论主页「恢复配置」、备份页整包恢复还是兜底还原，都会先自动保存 pre_restore_* 安全点，选错可随时反悔。\n\n## 3. 官方纯净底稿（兜底）\n仅限 X80 完整模式机型：旧基线被废弃版本污染时可用「常规还原」，仍无效再用「强力重置」（有锁卡贴机慎用）。"
                 },
                 @{
                     @"id": @"logs",
@@ -879,9 +879,15 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     StandaloneEngine *_eng;
     NSArray<NSDictionary *> *_manualBackups;
     NSArray<NSDictionary *> *_autoBackups;
+    __weak UIDocumentPickerViewController *_exportPicker;
+    NSURL *_exportTempURL;
     BOOL _busy;
     UIActivityIndicatorView *_spinner;
     SA_AmbientBackdropView *_backdrop;
+}
+
+- (void)dealloc {
+    if (_exportTempURL) [NSFileManager.defaultManager removeItemAtURL:_exportTempURL error:NULL];
 }
 
 - (instancetype)init {
@@ -1081,7 +1087,21 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     }
 }
 
+- (void)finishExport {
+    if (_exportTempURL) [NSFileManager.defaultManager removeItemAtURL:_exportTempURL error:NULL];
+    _exportTempURL = nil;
+    _exportPicker = nil;
+}
+
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+    if (controller == _exportPicker) [self finishExport];
+}
+
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (controller == _exportPicker) {
+        [self finishExport];
+        return;
+    }
     NSURL *url = urls.firstObject;
     if (!url) return;
     [self setBusyState:YES title:@"正在导入…" cancellable:NO];
@@ -1269,7 +1289,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     [sheet addAction:[UIAlertAction actionWithTitle:@"从该备份恢复" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws confirmRestoreBackupAtPath:path title:title];
     }]];
-    [sheet addAction:[UIAlertAction actionWithTitle:@"导出备份文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+    [sheet addAction:[UIAlertAction actionWithTitle:@"导出到文件" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
         [ws runExportBackupAtPath:path anchorView:cell];
     }]];
     if ([bk[@"canDelete"] boolValue]) {
@@ -1359,10 +1379,14 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (!s) return;
             [s setBusyState:NO title:nil cancellable:NO];
             if (outURL) {
-                UIActivityViewController *av = [[UIActivityViewController alloc] initWithActivityItems:@[outURL] applicationActivities:nil];
-                av.popoverPresentationController.sourceView = anchor ?: s.view;
-                av.popoverPresentationController.sourceRect = anchor ? anchor.bounds : s.view.bounds;
-                [s presentViewController:av animated:YES completion:nil];
+                if (s->_exportTempURL) [NSFileManager.defaultManager removeItemAtURL:s->_exportTempURL error:NULL];
+                UIDocumentPickerViewController *picker = [[UIDocumentPickerViewController alloc] initForExportingURLs:@[outURL] asCopy:YES];
+                s->_exportTempURL = outURL;
+                s->_exportPicker = picker;
+                picker.delegate = s;
+                picker.popoverPresentationController.sourceView = anchor ?: s.view;
+                picker.popoverPresentationController.sourceRect = anchor ? anchor.bounds : s.view.bounds;
+                [s presentViewController:picker animated:YES completion:nil];
             } else {
                 [s showSimpleAlert:@"导出未完成" msg:(err.localizedDescription ?: @"未知错误")];
             }
@@ -1384,7 +1408,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     __weak typeof(self) ws = self;
     for (NSString *sl in @[@"1", @"2"]) {
         NSString *ct = [_eng normalizeCarrierType:nil forSlot:sl];
-        if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:ct]) continue;
+        if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:ct]) continue;
         NSString *cTitle = [_eng carrierTitleForType:ct];
         NSString *itemTitle = [NSString stringWithFormat:@"卡 %@ · %@", sl, cTitle];
         [sheet addAction:[UIAlertAction actionWithTitle:itemTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
@@ -1394,6 +1418,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     NSArray *manualItems = @[
         @[@"中国移动（全部匹配）", @"cmcc"],
         @[@"中国联通（全部匹配）", @"unicom"],
+        @[@"CUniq HK（全部匹配）", @"cuniq"],
         @[@"中国电信（全部匹配）", @"telecom"],
         @[@"中国广电（全部匹配）", @"cbn"]
     ];

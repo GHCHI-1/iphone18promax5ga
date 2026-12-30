@@ -16,6 +16,7 @@
  */
 
 #import "CBNTrace.h"
+#import "CBNProfileCheck.h"
 #import "StandaloneEngine+Internal.h"
 #import "WQAccess.h"
 #import "WQHotdog.h"
@@ -625,7 +626,7 @@ static NSString *SA_FriendlyDeviceName(NSString *machine) {
 
 static BOOL SA_TextContainsOwnBundle(NSString *s) {
     if (![s isKindOfClass:[NSString class]] || !s.length) return NO;
-    for (NSString *ob in @[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"Telecom5GA.bundle"]) {
+    for (NSString *ob in @[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"CUniqHK5GA.bundle", @"Telecom5GA.bundle"]) {
         if ([s rangeOfString:ob].location != NSNotFound) return YES;
     }
     return NO;
@@ -649,7 +650,7 @@ static BOOL SA_IsAllowedBackupTargetPath(NSString *path, BOOL isDir) {
     NSString *pfx = [normRoot stringByAppendingString:@"/"];
     if (![norm hasPrefix:pfx]) return NO;
     NSString *rel = [norm substringFromIndex:pfx.length];
-    NSArray *allowed = @[@"Overlay", @"BundleLinks", @"Library", @"QPE", @"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"Telecom5GA.bundle"];
+    NSArray *allowed = @[@"Overlay", @"BundleLinks", @"Library", @"QPE", @"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"CUniqHK5GA.bundle", @"Telecom5GA.bundle"];
     for (NSString *top in allowed) {
         if ([rel isEqualToString:top] || [rel hasPrefix:[top stringByAppendingString:@"/"]]) return YES;
     }
@@ -685,12 +686,12 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 + (NSString *)appVersionShort {
     NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"1.4.7";
+    return v.length ? v : @"1.4.8";
 }
 
 + (NSString *)appBuildString {
     NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
-    return b.length ? b : @"20";
+    return b.length ? b : @"21";
 }
 
 - (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail {
@@ -985,6 +986,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         map = @{
             @"CMCC_cn.bundle": @[@"46000", @"46002", @"46004", @"46007", @"46008", @"46013"],
             @"Unicom_cn.bundle": @[@"46001", @"46006", @"46009", @"46010"],
+            @"Unicom_hk.bundle": @[@"45407"],
             @"ChinaTelecom_USIM_cn.bundle": @[@"46003", @"46005", @"46011", @"46012"]
         };
     });
@@ -1211,6 +1213,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     if ([type isEqualToString:@"cbn"]) return @"中国广电";
     if ([type isEqualToString:@"cmcc"]) return @"中国移动";
     if ([type isEqualToString:@"unicom"]) return @"中国联通";
+    if ([type isEqualToString:@"cuniq"]) return @"CUniq HK";
     if ([type isEqualToString:@"telecom"]) return @"中国电信";
     return @"未识别运营商";
 }
@@ -1219,6 +1222,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     if ([type isEqualToString:@"cbn"]) return @[@"46015"];
     if ([type isEqualToString:@"cmcc"]) return @[@"46000", @"46002", @"46004", @"46007", @"46008", @"46013"];
     if ([type isEqualToString:@"unicom"]) return @[@"46001", @"46006", @"46009", @"46010"];
+    if ([type isEqualToString:@"cuniq"]) return @[@"45407"];
     if ([type isEqualToString:@"telecom"]) return @[@"46011", @"46003", @"46005", @"46012"];
     return @[];
 }
@@ -1227,6 +1231,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     if ([type isEqualToString:@"cbn"]) return @"CBN_cn.bundle";
     if ([type isEqualToString:@"cmcc"]) return @"CMCC_cn.bundle";
     if ([type isEqualToString:@"unicom"]) return @"Unicom_cn.bundle";
+    if ([type isEqualToString:@"cuniq"]) return @"Unicom_hk.bundle";
     if ([type isEqualToString:@"telecom"]) return @"ChinaTelecom_USIM_cn.bundle";
     return @"";
 }
@@ -1234,8 +1239,14 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 - (NSString *)priBundleDirNameForCarrierType:(NSString *)type {
     if ([type isEqualToString:@"cmcc"]) return @"CMCC5GA.bundle";
     if ([type isEqualToString:@"unicom"]) return @"Unicom5GA.bundle";
+    if ([type isEqualToString:@"cuniq"]) return @"CUniqHK5GA.bundle";
     if ([type isEqualToString:@"telecom"]) return @"Telecom5GA.bundle";
     return @"CarrierLab.bundle";
+}
+
+- (NSString *)targetPRIVersionForCarrierType:(NSString *)type {
+    if ([type isEqualToString:@"cuniq"]) return @"0.1.161";
+    return kTargetPRIVersion;
 }
 
 - (NSString *)priRelPathForCarrierType:(NSString *)type {
@@ -1248,7 +1259,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 - (NSString *)carrierTypeFromMCCMNC:(NSString *)code {
     if (code.length < 5) return nil;
-    for (NSString *t in @[@"cbn", @"cmcc", @"unicom", @"telecom"]) {
+    for (NSString *t in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"]) {
         if ([[self mccmncListForCarrierType:t] containsObject:code]) return t;
         // 前缀匹配（如 46012 已在列表，双保险按前 4~5 位精确码表匹配）
     }
@@ -1311,13 +1322,14 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     NSString *cname = [self carrierNameForSlot:slot] ?: @"";
     if ([cname containsString:@"广电"]) return @"cbn";
     if ([cname containsString:@"移动"]) return @"cmcc";
+    if ([cname.lowercaseString containsString:@"cuniq"]) return @"cuniq";
     if ([cname containsString:@"联通"]) return @"unicom";
     if ([cname containsString:@"电信"]) return @"telecom";
     return @"unknown";
 }
 
 - (NSString *)normalizeCarrierType:(NSString *)type forSlot:(NSString *)slot {
-    NSArray *valid = @[@"cbn", @"cmcc", @"unicom", @"telecom"];
+    NSArray *valid = @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"];
     if (type && [valid containsObject:type]) return type;
     return [self carrierTypeForSlotAuto:slot];
 }
@@ -1590,29 +1602,21 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             }
         }
 
-        // 收集真实生效候选 Overlay：优先当前软链解析目标，再补本运营商全部 Overlay 文件
+        // 仅核对当前软链（carrier_<S> / operator_<S>）实际指向的 Overlay，不再扫描同目录无关残留旧文件（防止误报「已开启」）
+        NSString *cpAbs = SA_ResolvedLinkAbsPath(cp);
+        NSString *opAbs = SA_ResolvedLinkAbsPath(op);
+        BOOL linkConflict = (cpAbs.length > 0 && opAbs.length > 0
+                             && [cpAbs hasSuffix:@".plist"] && [opAbs hasSuffix:@".plist"]
+                             && ![SA_NormalizePrivateVar(cpAbs) isEqualToString:SA_NormalizePrivateVar(opAbs)]);
+
         NSMutableOrderedSet<NSString *> *candSet = [NSMutableOrderedSet orderedSet];
-        for (NSString *lp in @[cp, op]) {
-            NSString *absT = SA_ResolvedLinkAbsPath(lp);
-            if (absT.length && [absT hasSuffix:@".plist"]) [candSet addObject:absT];
-        }
-        NSString *primaryOv = [self planOverlayTargetsForCarrierInfo:info][@"primary"];
-        if (primaryOv.length) [candSet addObject:primaryOv];
+        if (cpAbs.length && [cpAbs hasSuffix:@".plist"]) [candSet addObject:cpAbs];
+        if (opAbs.length && [opAbs hasSuffix:@".plist"]) [candSet addObject:opAbs];
 
-        wq_grant(kOverlayDir);
-        NSArray *ovFiles = [NSFileManager.defaultManager contentsOfDirectoryAtPath:kOverlayDir error:nil] ?: @[];
-        NSArray *mccArr = [self mccmncListForCarrierType:cType];
-        for (NSString *m in mccArr) {
-            NSString *pfx = [NSString stringWithFormat:@"device+carrier+%@+", m];
-            for (NSString *f in ovFiles) {
-                if ([f hasPrefix:pfx] && [f hasSuffix:@".plist"]) {
-                    [candSet addObject:[kOverlayDir stringByAppendingPathComponent:f]];
-                }
-            }
-        }
-
+        NSString *priBundleDir = [self priBundleDirNameForCarrierType:cType];
+        NSString *priRel = [self priRelPathForCarrierType:cType];
         NSString *priAbs = [[self priAbsPathForCarrierType:cType] stringByStandardizingPath] ?: @"";
-        NSString *priDirMark = [NSString stringWithFormat:@"/%@/overrides_V53_V54_V57.der.pri", [self priBundleDirNameForCarrierType:cType]];
+        NSString *expectedPriVer = [self targetPRIVersionForCarrierType:cType];
 
         BOOL anyOvRead = NO;
         BOOL foundReady = NO;
@@ -1621,8 +1625,10 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         NSString *priVer = @"";
         NSString *priName = @"";
         NSString *matchedFile = @"";
+        NSString *carrierDomain = @"";
+        BOOL imsApnOK = NO;
         BOOL saOn = NO, saSwitchOn = NO, saDefaultOn = NO, nrcaOn = NO, vonrOn = NO;
-        NSString *effOvPath = primaryOv ?: @"";
+        NSString *effOvPath = (candSet.count ? candSet.firstObject : ([self planOverlayTargetsForCarrierInfo:info][@"primary"] ?: @""));
 
         for (NSString *p in candSet.array) {
             NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
@@ -1630,31 +1636,32 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             anyOvRead = YES;
             NSString *pn = [d[@"DerPriFileName"] isKindOfClass:[NSString class]] ? d[@"DerPriFileName"] : @"";
             NSString *pv = [d[@"DerPriFileVersion"] isKindOfClass:[NSString class]] ? d[@"DerPriFileVersion"] : @"";
-            BOOL sw = [d[@"Show5GStandaloneSwitch"] boolValue];
-            BOOL def = [d[@"Enable5GStandaloneByDefault"] boolValue];
+            BOOL sw = CBNTrue(d[@"Show5GStandaloneSwitch"]);
+            BOOL def = CBNTrue(d[@"Enable5GStandaloneByDefault"]);
             BOOL sa = sw || def;
             BOOL nrca = ([d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] && [(NSString *)d[@"DataIndicatorOverrideForNRMmwave"] length] > 0);
-            BOOL vonrSw = [d[@"ShowVoNRSwitch"] boolValue];
-            BOOL vonrSup = [d[@"SupportsVoNR"] boolValue];
-
-            BOOL priMatch = NO;
-            if (pn.length > 0) {
-                if ([pn containsString:priDirMark] || ([cType isEqualToString:@"cmcc"] && [pn containsString:@"CMCC5GA.bundle"])) {
-                    priMatch = YES;
-                } else {
-                    NSString *r1 = [[kOverlayDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                    NSString *r2 = [[kCBLibDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                    NSString *r3 = [[kPrefsLinkDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
-                    if ((priAbs.length && ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]))) {
-                        priMatch = YES;
-                    }
-                }
+            BOOL vonrSw = CBNTrue(d[@"ShowVoNRSwitch"]);
+            BOOL vonrSup = CBNTrue(d[@"SupportsVoNR"]);
+            BOOL curApnOK = CBNHasIMSAccessPoint(d[@"apns"]);
+            NSString *curDom = @"";
+            if ([d[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [d[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
+                id cd = d[@"IMSConfig"][@"SIM"][@"CarrierDomain"];
+                if ([cd isKindOfClass:[NSString class]]) curDom = cd;
             }
+
+            BOOL priMatch = CBNPriNameMatchesExpected(pn, priBundleDir, priRel, priAbs, cType);
+            if (!priMatch && pn.length > 0 && priAbs.length > 0) {
+                NSString *r1 = [[kOverlayDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+                NSString *r2 = [[kCBLibDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+                NSString *r3 = [[kPrefsLinkDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
+                if ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]) priMatch = YES;
+            }
+            BOOL priVerOK = (!pv.length || [pv isEqualToString:expectedPriVer]);
             BOOL legacySwitchesReady = (isLegacyMode && sw && def && nrca && vonrSw && vonrSup);
-            if (priMatch || legacySwitchesReady) {
+            if ((priMatch && priVerOK) || legacySwitchesReady) {
                 foundReady = YES;
                 legacyReady = (!priMatch && legacySwitchesReady);
-                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : kTargetPRIVersion);
+                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : expectedPriVer);
                 priName = pn.length ? pn : @"原生PRI";
                 matchedFile = p.lastPathComponent;
                 saOn = sa;
@@ -1662,10 +1669,11 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 saDefaultOn = def;
                 nrcaOn = nrca;
                 vonrOn = vonrSw;
+                imsApnOK = curApnOK;
+                carrierDomain = curDom;
                 effOvPath = p;
                 break;
-            } else if (effOvPath.length == 0 || [effOvPath isEqualToString:primaryOv]) {
-                // 记录首个软链读到但未匹配的文件详情供报告查看
+            } else if (effOvPath.length == 0 || [p isEqualToString:effOvPath]) {
                 priVer = pv.length ? pv : @"系统默认PRI(未单独声明)";
                 priName = pn.length ? pn : @"系统默认 PRI";
                 saOn = sa;
@@ -1673,18 +1681,22 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 saDefaultOn = def;
                 nrcaOn = nrca;
                 vonrOn = vonrSw;
+                imsApnOK = curApnOK;
+                carrierDomain = curDom;
                 effOvPath = p;
             }
         }
 
         BOOL ovReadable = anyOvRead;
-        BOOL configLooksReady = (ovReadable && foundReady);
+        BOOL configLooksReady = (ovReadable && foundReady && !linkConflict);
         NSString *summary = nil;
-        if (configLooksReady) {
+        if (linkConflict) {
+            summary = [NSString stringWithFormat:@"%@ 主/副软链不一致（卡 %@ · 请核对）", info[@"title"], s];
+        } else if (configLooksReady) {
             summary = legacyReady
                 ? [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI）", info[@"title"], s]
                 : [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
-            if (!priVer.length) priVer = @"6.2.162";
+            if (!priVer.length) priVer = expectedPriVer;
         } else if (ovReadable) {
             summary = [NSString stringWithFormat:@"%@ 当前为系统原生配置（卡 %@）", info[@"title"], s];
         } else {
@@ -1693,14 +1705,20 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             summary = [NSString stringWithFormat:@"%@ 状态待读取（未获读取权限，未判定为未开启）", info[@"title"]];
         }
 
-        NSString *ovVer = SA_ExtractOverlayVersion(effOvPath.lastPathComponent);
+        NSDictionary *ident = CBNProfileIdentity(effOvPath);
+        NSString *ovVer = ident[@"version"] ?: SA_ExtractOverlayVersion(effOvPath.lastPathComponent);
+        NSString *redactedEff = CBNRedactedOverlayName(effOvPath.lastPathComponent);
         NSMutableString *rep = [NSMutableString string];
-        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效候选文件：%@（版本 %@）\n  PRI 版本：%@\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  5GA 标识（NRCA）：%@\n  VoNR 开关：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
+        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  5GA 标识（NRCA）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
             s, info[@"title"], info[@"mccmnc"], [(NSString *)info[@"simMCCMNC"] length] ? info[@"simMCCMNC"] : @"未读到",
             ovReadable ? @"是" : @"否（沙盒权限未开，非判定未开启）",
-            configLooksReady ? @"是" : (ovReadable ? @"否" : @"未知(未读到)"),
-            effOvPath.lastPathComponent ?: @"", ovVer.length ? ovVer : @"未知", priVer, priName,
+            configLooksReady ? @"是" : (linkConflict ? @"否（主/副软链冲突）" : (ovReadable ? @"否" : @"未知(未读到)")),
+            redactedEff, ovVer.length ? ovVer : @"未知",
+            linkConflict ? @"否（carrier 与 operator 指向不同文件）" : @"是",
+            priVer, priName,
             saSwitchOn ? @"开" : @"关/隐藏", saDefaultOn ? @"开" : @"关", nrcaOn ? @"开" : @"无", vonrOn ? @"开" : @"关/未开",
+            ovReadable ? (imsApnOK ? @"有" : @"未在 Overlay 中声明") : @"未知",
+            carrierDomain.length ? carrierDomain : @"(自动/未硬编码)",
             (long)linkOK, (long)lockedDirs];
         [rep appendString:@"\n── 软链详情 ──\n"];
         for (NSString *l in linkDetails) [rep appendFormat:@"%@\n", l];
@@ -1710,6 +1728,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         return @{
             @"ok": @(configLooksReady),
             @"legacy_compat": @(legacyReady),
+            @"link_conflict": @(linkConflict),
+            @"ims_apn_ok": @(imsApnOK),
+            @"carrier_domain": carrierDomain,
             @"ov_readable": @(ovReadable),
             @"grant_ok": @(ovReadable),
             @"carrier_title": info[@"title"] ?: @"未识别运营商",
@@ -1959,6 +1980,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     if ([type isEqualToString:@"cbn"]) [candNames addObjectsFromArray:@[@"CBN_cn.bundle", @"Broadnet_cn.bundle"]];
     if ([type isEqualToString:@"cmcc"]) [candNames addObjectsFromArray:@[@"CMCC_cn.bundle", @"ChinaMobile_cn.bundle"]];
     if ([type isEqualToString:@"unicom"]) [candNames addObjectsFromArray:@[@"Unicom_cn.bundle", @"ChinaUnicom_cn.bundle"]];
+    if ([type isEqualToString:@"cuniq"]) [candNames addObjectsFromArray:@[@"Unicom_hk.bundle"]];
     if ([type isEqualToString:@"telecom"]) [candNames addObjectsFromArray:@[@"ChinaTelecom_USIM_cn.bundle", @"ChinaTelecom_cn.bundle"]];
 
     for (NSString *nm in candNames) {
@@ -1972,7 +1994,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     NSArray *kws = nil;
     if ([type isEqualToString:@"cbn"]) kws = @[@"cbn", @"broadnet"];
     else if ([type isEqualToString:@"cmcc"]) kws = @[@"mobile", @"cmcc"];
-    else if ([type isEqualToString:@"unicom"]) kws = @[@"unicom"];
+    else if ([type isEqualToString:@"unicom"]) kws = @[@"unicom_cn"];
+    else if ([type isEqualToString:@"cuniq"]) kws = @[@"unicom_hk"];
     else if ([type isEqualToString:@"telecom"]) kws = @[@"telecom", @"ctcc"];
 
     for (NSString *name in all) {
@@ -2096,7 +2119,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [self log:@"══ 开始老高通兼容模式：卡 %@（%@）· %@ ══", s, info[@"title"], compat[@"machine"] ?: @""];
     [self log:@"  策略：保留原生 PRI 与软链不动，不写入 X80 6.2.162 PRI 文件，仅原地补写 SA / VoNR / NRCA 开关。"];
 
-    if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
         NSString *msg = @"未能确定当前运营商类型，请先在卡片右上角「更改」指定运营商。";
         [self log:@"❌ 兼容模式中止：%@", msg];
         [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:msg];
@@ -2288,7 +2311,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
     }
     NSString *preType = [[self carrierInfoForSlot:[self normalizeSlot:slot] forcedType:type] objectForKey:@"type"];
-    if (![preType isEqualToString:@"cbn"] && [@[@"cmcc", @"unicom", @"telecom"] containsObject:preType]) {
+    if (![preType isEqualToString:@"cbn"] && [@[@"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:preType]) {
         return [self installOtherCarrierForSlot:[self normalizeSlot:slot] carrierType:preType error:error];
     }
     NSLock *opLockRef = _opLock;
@@ -2304,7 +2327,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [self reportProgress:0 total:5 title:@"① 检查当前配置与软链状态"];
     [self log:@"══ 开始安装 5G/5GA 配置（目标：卡 %@ · %@ %@） ══", s, info[@"title"], info[@"mccmnc"]];
 
-    if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
         NSString *msg = @"未能确定当前运营商类型，请点卡片右上角「更改」指定运营商后再试。";
         [self log:@"❌ 安装中止：%@", msg];
         if (error) *error = SA_MakeError(msg);
@@ -2691,6 +2714,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         [kCBRoot stringByAppendingPathComponent:@"CMCC5GA.bundle/signatures"],
         [kCBRoot stringByAppendingPathComponent:@"Unicom5GA.bundle"],
         [kCBRoot stringByAppendingPathComponent:@"Unicom5GA.bundle/signatures"],
+        [kCBRoot stringByAppendingPathComponent:@"CUniqHK5GA.bundle"],
+        [kCBRoot stringByAppendingPathComponent:@"CUniqHK5GA.bundle/signatures"],
         [kCBRoot stringByAppendingPathComponent:@"Telecom5GA.bundle"],
         [kCBRoot stringByAppendingPathComponent:@"Telecom5GA.bundle/signatures"]
     ]];
@@ -3232,7 +3257,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
     NSMutableOrderedSet<NSString *> *set = [NSMutableOrderedSet orderedSetWithArray:@[
         kCBRoot, kOverlayDir, kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kQPEDir, kCarrierLabDir, kSigDir, kQPEBundleDir
     ]];
-    for (NSString *ct in @[@"cmcc", @"unicom", @"telecom"]) {
+    for (NSString *ct in @[@"cmcc", @"unicom", @"cuniq", @"telecom"]) {
         NSString *pd = [kCBRoot stringByAppendingPathComponent:[self priBundleDirNameForCarrierType:ct]];
         [set addObject:pd];
         [set addObject:[pd stringByAppendingPathComponent:@"signatures"]];
@@ -3262,7 +3287,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 
 - (NSArray<NSString *> *)allKnownBackupExtraFiles {
     NSMutableOrderedSet<NSString *> *set = [NSMutableOrderedSet orderedSet];
-    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"telecom"]) {
+    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"]) {
         for (NSDictionary *sp in [self bundledAssetsSpecForCarrierType:ct]) {
             if ([sp[@"dst"] isKindOfClass:[NSString class]]) [set addObject:sp[@"dst"]];
         }
@@ -3643,7 +3668,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
     // 还原为未改动的官方 74.0.2 参数（保留电信原生 mnc011；移动/联通/广电无 IMSConfig.SIM）
     NSMutableDictionary *officialDict = [rawBase mutableCopy];
     officialDict[@"DerPriFileName"] = @"overrides_V53_V54_V57.der.pri";
-    officialDict[@"DerPriFileVersion"] = kTargetPRIVersion;
+    officialDict[@"DerPriFileVersion"] = [self targetPRIVersionForCarrierType:cType];
     officialDict[@"Show5GStandaloneSwitch"] = @NO;
     officialDict[@"Enable5GStandaloneByDefault"] = @YES;
     officialDict[@"ShowVoNRSwitch"] = @NO;
@@ -3743,7 +3768,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 
     // 仅把被误指到本工具自建目录的 BundleLinks 归位系统原生官方 bundle（保留卡贴机其它软链）
     NSString *sysBundle = [kSysBundlesRoot stringByAppendingPathComponent:[self bundleNameForCarrierType:cType]];
-    NSSet *ownBundleNames = [NSSet setWithArray:@[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"Telecom5GA.bundle"]];
+    NSSet *ownBundleNames = [NSSet setWithArray:@[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"CUniqHK5GA.bundle", @"Telecom5GA.bundle"]];
     NSArray *slotsToCheck = useSlot.length ? @[useSlot] : @[@"1", @"2"];
     SA_PrepareDirWritable(kBundleLinksDir, nil, nil);
     for (NSString *sl in slotsToCheck) {
@@ -3818,7 +3843,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 // 内置官方纯净底稿兜底还原：不依赖可能已被旧版污染的 original_baseline
 - (BOOL)restoreOfficialCleanFallbackForCarrierType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError **)error {
     NSString *cType = carrierType ?: @"";
-    if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
         if (error) *error = SA_MakeError(@"未指定有效的运营商类型，已中止官方兜底恢复。");
         return NO;
     }
@@ -3836,7 +3861,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 // 二级强力重置：在官方纯净兜底基础上，清除本工具自建的 *5GA.bundle / CarrierLab.bundle 及失效/自建 prefs 软链
 - (BOOL)deepResetCarrierForType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError **)error {
     NSString *cType = carrierType ?: @"";
-    if (![@[@"cbn", @"cmcc", @"unicom", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
         if (error) *error = SA_MakeError(@"未指定有效的运营商类型，已中止强力重置。");
         return NO;
     }
@@ -3855,7 +3880,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
     }
 
     NSString *ownDirName = [self priBundleDirNameForCarrierType:cType];
-    NSSet *allowedOwn = [NSSet setWithArray:@[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"Telecom5GA.bundle"]];
+    NSSet *allowedOwn = [NSSet setWithArray:@[@"CarrierLab.bundle", @"CMCC5GA.bundle", @"Unicom5GA.bundle", @"CUniqHK5GA.bundle", @"Telecom5GA.bundle"]];
     NSUInteger removedFiles = 0, removedLinks = 0;
 
     if ([allowedOwn containsObject:ownDirName]) {
@@ -4177,6 +4202,17 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
             @{@"src": @"unicom_sig_override.plist", @"dst": [sig stringByAppendingPathComponent:@"overrides_V64AP.plist"], @"sha": @"0634ca104c40562a2aca41df4393998c7ad45a214f5332a1c801395f5d03f3b6"}
         ];
     }
+    if ([type isEqualToString:@"cuniq"]) {
+        return @[
+            @{@"src": @"cuniq_bundle_carrier.plist", @"dst": [dir stringByAppendingPathComponent:@"carrier.plist"], @"sha": @"3452217b75863ecfd74c40c5c946cf4142ae67e41f0fd30e5c0e79f0b2796ecb"},
+            @{@"src": @"cuniq_bundle_info.plist", @"dst": [dir stringByAppendingPathComponent:@"Info.plist"], @"sha": @"1221d025cded18532277729858878c0005913c2fbb231281c2e00fc70aabc660"},
+            @{@"src": @"cuniq_bundle_root_override.plist", @"dst": [dir stringByAppendingPathComponent:@"overrides_V53_V54_V57.plist"], @"sha": @"9c9b50250ee615998b8d1004569278d81b23f6e5b22c7bb28bacd81c6bd25e38"},
+            @{@"src": @"cuniq_pri.der.pri", @"dst": [dir stringByAppendingPathComponent:@"overrides_V53_V54_V57.der.pri"], @"sha": @"162bef843f671eb2e8187e09b2b4c21d9f13352869d80590d93b16d4ae0f7506"},
+            @{@"src": @"cuniq_sig_common.plist", @"dst": [sig stringByAppendingPathComponent:@"common.plist"], @"sha": @"a5db49f6d9b5dc9f9532724cc9c14a8dbd816bab0574e3149ab6f3372195670f"},
+            @{@"src": @"cuniq_sig_override.plist", @"dst": [sig stringByAppendingPathComponent:@"overrides_V53_V54_V57.plist"], @"sha": @"2b2dcca173c22ead25262f5ae2b2a0b32fa90f2ee9657e52e0cce676c9823020"},
+            @{@"src": @"cuniq_sig_override.plist", @"dst": [sig stringByAppendingPathComponent:@"overrides_V64AP.plist"], @"sha": @"2b2dcca173c22ead25262f5ae2b2a0b32fa90f2ee9657e52e0cce676c9823020"}
+        ];
+    }
     if ([type isEqualToString:@"telecom"]) {
         return @[
             @{@"src": @"telecom_bundle_carrier.plist", @"dst": [dir stringByAppendingPathComponent:@"carrier.plist"], @"sha": @"cf13d1e62d7ba1ca18274b533c005d7382de8f8af7ba6491f58ef20e3ccd27be"},
@@ -4195,7 +4231,8 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 
 - (NSDictionary *)officialBaseDictForCarrierType:(NSString *)type {
     NSString *key = ([type isEqualToString:@"cbn"] || type.length == 0) ? @"cbn" : type;
-    NSString *p = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:[NSString stringWithFormat:@"%@_official_base.plist", key]];
+    NSString *baseName = [key isEqualToString:@"cuniq"] ? @"cuniq_official_742_clean.plist" : [NSString stringWithFormat:@"%@_official_base.plist", key];
+    NSString *p = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:baseName];
     NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:p];
     return ([d isKindOfClass:[NSDictionary class]] && d.count > 5) ? d : nil;
 }
@@ -4242,7 +4279,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         [self log:@"══ 开始写入 %@（卡 %@）5G/5GA 方案（v%@ build %@）══", info[@"title"], s, [StandaloneEngine appVersionShort], [StandaloneEngine appBuildString]];
         [self log:@"开源免费 (GPL-3.0-or-later) · 作者 biglod <biglod@163.com> · https://github.com/biglod/iphone18promax5ga"];
 
-        if (![@[@"cmcc", @"unicom", @"telecom"] containsObject:cType] || spec.count == 0) {
+        if (![@[@"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType] || spec.count == 0) {
             if (error) *error = SA_MakeError([NSString stringWithFormat:@"未找到 %@ 的内置官方参数素材，已安全中止（未做任何改动）。", info[@"title"] ?: @"该运营商"]);
             return NO;
         }
@@ -4484,8 +4521,8 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             [finalDict removeObjectForKey:@"DerPriFileVersion"];
             [finalDict removeObjectForKey:@"DerPriFileName"];
 
-            // DerPriFileVersion 严格取官方 bundle overrides 原值（三家均为 6.2.162），DerPriFileName 指向已写入官方 PRI 原字节的载体目录
-            NSString *officialPriVer = kTargetPRIVersion;
+            // DerPriFileVersion 严格取官方 bundle overrides 原值（大陆三家 6.2.162 / CUniq HK 0.1.161），DerPriFileName 指向已写入官方 PRI 原字节的载体目录
+            NSString *officialPriVer = [self targetPRIVersionForCarrierType:cType];
             for (NSDictionary *sp in spec) {
                 if ([sp[@"src"] hasSuffix:@"_bundle_root_override.plist"]) {
                     NSString *opPath = [[NSBundle mainBundle].bundlePath stringByAppendingPathComponent:sp[@"src"]];
@@ -4523,8 +4560,8 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
                     [self log:@"  已按手动指定 PLMN（%@）精确写入 IMS 归属域：%@", useMcc, domain];
                 }
             } else {
-                // 自动模式：严格保留官方底稿原生 IMS 结构，不硬编码 CarrierDomain（防止移动 46002/46007/46008 或联通 46009 等号码因写死 mnc000/mnc001 导致无法打电话）
-                if (([cType isEqualToString:@"unicom"] || [cType isEqualToString:@"cmcc"]) && [finalDict[@"IMSConfig"] isKindOfClass:[NSDictionary class]]) {
+                // 自动模式：严格保留官方底稿原生 IMS 结构，不硬编码 CarrierDomain（防止移动 46002/46007/46008 或联通 46009 / CUniq HK 等号码因写死归属域导致无法打电话）
+                if (([cType isEqualToString:@"unicom"] || [cType isEqualToString:@"cmcc"] || [cType isEqualToString:@"cuniq"]) && [finalDict[@"IMSConfig"] isKindOfClass:[NSDictionary class]]) {
                     NSMutableDictionary *imsD = [finalDict[@"IMSConfig"] mutableCopy];
                     [imsD removeObjectForKey:@"SIM"];
                     finalDict[@"IMSConfig"] = imsD;
@@ -4588,6 +4625,7 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
 
             NSString *sysBundleDefault = @"/System/Library/Carrier Bundles/iPhone/CMCC_cn.bundle";
             if ([cType isEqualToString:@"unicom"]) sysBundleDefault = @"/System/Library/Carrier Bundles/iPhone/Unicom_cn.bundle";
+            if ([cType isEqualToString:@"cuniq"]) sysBundleDefault = @"/System/Library/Carrier Bundles/iPhone/Unicom_hk.bundle";
             if ([cType isEqualToString:@"telecom"]) sysBundleDefault = @"/System/Library/Carrier Bundles/iPhone/ChinaTelecom_USIM_cn.bundle";
 
             for (NSString *lp in @[myLinks[0], myLinks[1]]) {
@@ -4750,11 +4788,14 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
     NSMutableString *slotDetail = [NSMutableString string];
     for (NSString *s in @[@"1", @"2"]) {
         NSString *autoT = [self carrierTypeForSlotAuto:s];
-        if ([@[@"cmcc", @"unicom", @"telecom", @"cbn"] containsObject:autoT]) [activeCarriers addObject:autoT];
+        if ([@[@"cmcc", @"unicom", @"cuniq", @"telecom", @"cbn"] containsObject:autoT]) [activeCarriers addObject:autoT];
         NSArray *links5 = [self linkPathsForSlot:s];
         NSString *cpAbs = SA_ResolvedLinkAbsPath(links5[2]) ?: @"";
         NSString *opAbs = SA_ResolvedLinkAbsPath(links5[3]) ?: @"";
         NSString *cbAbs = SA_ResolvedLinkAbsPath(links5[0]) ?: @"";
+        BOOL linkConflict = (cpAbs.length > 0 && opAbs.length > 0
+                             && [cpAbs hasSuffix:@".plist"] && [opAbs hasSuffix:@".plist"]
+                             && ![SA_NormalizePrivateVar(cpAbs) isEqualToString:SA_NormalizePrivateVar(opAbs)]);
         NSDictionary *cpD = (cpAbs.length && [cpAbs hasSuffix:@".plist"]) ? [NSDictionary dictionaryWithContentsOfFile:cpAbs] : nil;
         NSString *dom = @"-";
         if ([cpD[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [cpD[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
@@ -4763,22 +4804,27 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         }
         NSString *priV = cpD[@"DerPriFileVersion"] ?: @"-";
         NSString *priN = [cpD[@"DerPriFileName"] isKindOfClass:[NSString class]] ? [(NSString *)cpD[@"DerPriFileName"] lastPathComponent] : @"-";
-        [sum appendFormat:@"卡%@：%@ | %@ | PRI=%@(%@) | 键=%lu | SA=%@/%@ VoNR=%@/%@ NRCA=%@ | IMS=%@\n",
-            s, autoT, cpAbs.length ? cpAbs.lastPathComponent : @"(无)",
+        NSString *cpShown = cpAbs.length ? CBNRedactedOverlayName(cpAbs.lastPathComponent) : @"(无)";
+        NSString *opShown = opAbs.length ? CBNRedactedOverlayName(opAbs.lastPathComponent) : @"(无)";
+        BOOL apnOK = cpD ? CBNHasIMSAccessPoint(cpD[@"apns"]) : NO;
+        [sum appendFormat:@"卡%@：%@ | %@ | PRI=%@(%@) | 键=%lu | SA=%@/%@ VoNR=%@/%@ NRCA=%@ | IMS=%@%@\n",
+            s, autoT, cpShown,
             priV, priN, (unsigned long)cpD.count,
             cpD[@"Show5GStandaloneSwitch"] ?: @"-", cpD[@"Enable5GStandaloneByDefault"] ?: @"-",
             cpD[@"ShowVoNRSwitch"] ?: @"-", cpD[@"SupportsVoNR"] ?: @"-",
-            cpD[@"DataIndicatorOverrideForNRMmwave"] ?: @"-", dom];
+            cpD[@"DataIndicatorOverrideForNRMmwave"] ?: @"-", dom,
+            linkConflict ? @" | ⚠️主副软链不一致" : @""];
 
         [slotDetail appendFormat:@"── 卡 %@（自动识别=%@）──\n", s, autoT];
-        [slotDetail appendFormat:@"  CarrierBundle -> %@\n  OperatorBundle -> %@\n  carrier_%@ -> %@\n  operator_%@ -> %@\n",
-            cbAbs.length ? cbAbs.lastPathComponent : @"(无)",
-            (SA_ResolvedLinkAbsPath(links5[1]) ?: @"(无)").lastPathComponent,
-            s, cpAbs.length ? cpAbs.lastPathComponent : @"(无)",
-            s, opAbs.length ? opAbs.lastPathComponent : @"(无)"];
+        [slotDetail appendFormat:@"  CarrierBundle -> %@\n  OperatorBundle -> %@\n  carrier_%@ -> %@\n  operator_%@ -> %@%@\n",
+            cbAbs.length ? CBNRedactedOverlayName(cbAbs.lastPathComponent) : @"(无)",
+            CBNRedactedOverlayName((SA_ResolvedLinkAbsPath(links5[1]) ?: @"(无)").lastPathComponent),
+            s, cpShown,
+            s, opShown,
+            linkConflict ? @" (⚠️与 carrier 不一致)" : @""];
         if (cpD) {
-            [slotDetail appendFormat:@"  carrier_%@ 键数=%lu | PRI=%@ | %@\n  SupportedSIMs=%@ | IMS=%@\n",
-                s, (unsigned long)cpD.count, priV, priN,
+            [slotDetail appendFormat:@"  carrier_%@ 键数=%lu | PRI=%@ | %@ | IMS APN=%@\n  SupportedSIMs=%@ | IMS=%@\n",
+                s, (unsigned long)cpD.count, priV, priN, apnOK ? @"有" : @"未声明",
                 cpD[@"SupportedSIMs"] ?: @"(无)", dom];
         }
         if (opAbs.length && ![opAbs isEqualToString:cpAbs] && [opAbs hasSuffix:@".plist"]) {
@@ -4838,12 +4884,12 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         if (ovShown.count >= 30) break;
         [ovShown addObject:f];
     }
-    for (NSString *f in ovShown) [r appendFormat:@"  %@\n", f];
+    for (NSString *f in ovShown) [r appendFormat:@"  %@\n", CBNRedactedOverlayName(f)];
     if (ovAll.count > ovShown.count) [r appendFormat:@"  …其余 %lu 项已省略\n", (unsigned long)(ovAll.count - ovShown.count)];
 
     // PRI 仅检查在用运营商或已存在文件的目录（跳过无关缺失噪声）
     [r appendString:@"\n── PRI 与签名核对（在用及已存在项）──\n"];
-    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"telecom"]) {
+    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"]) {
         BOOL active = [activeCarriers containsObject:ct];
         NSString *dirPath = [kCBRoot stringByAppendingPathComponent:[self priBundleDirNameForCarrierType:ct]];
         if (!active && !SA_ExistsDir(dirPath)) continue;

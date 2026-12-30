@@ -2,6 +2,21 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.4.8] (build 21) - 2026-12-30
+
+择优合入社区 [PR #8](https://github.com/biglod/iphone18promax5ga/pull/8) 与 [PR #5](https://github.com/biglod/iphone18promax5ga/pull/5) 的核心改进并修复兼容性问题：消除旧残留文件误报、主页实时分开展示蜂窝制式、体检隐私脱敏、备份直存「文件」，并新增 **CUniq HK（`PLMN 45407`）** 实验支持。
+
+### 择优合入 PR #8（状态核对、蜂窝制式、隐私脱敏与导出体验）
+- **只核对当前生效软链（修复旧 `73.0` 残留误报）**：`statusWithSlot:` 不再遍历 `Overlay/` 目录里的无关旧文件，仅读取 `com.apple.carrier_<S>.plist` 与 `com.apple.operator_<S>.plist` 实际指向的 Overlay；同步检测并提示「主/副软链不一致」（`link_conflict`）。
+- **新增「当前蜂窝制式（系统实时）」卡片（`CBNLineStatus.h`）**：利用已链接的 `CoreTelephony` 将「配置字段状态」与 iOS 报告的实时制式（`4G LTE / 5G NSA / 5G NR`）分开显示，按数据服务标识跟踪线路变化，不把服务 ID 当卡槽号、也不把 NR 当 5G-A。
+- **双卡 PLMN 偏好冲突提示与刷新防乱序**：写入前若两张卡同属一运营商但 `plmn_pref_*` 不一致，弹窗给出醒目提醒（不强行锁死按钮）；首页刷新新增 `_refreshGeneration` 代号防止旧结果覆盖新状态，并将 `manualType1/2` 改为 `atomic, copy`。
+- **`_ID-` 长文件名隐私脱敏与字段严谨校验（`CBNProfileCheck.h`）**：摘要、详情及 Overlay 列表自动隐藏改卡长名中的号码/ICCID；`statusWithSlot:` 改用 `CFBoolean` 严格判定开关，补充 `IMS APN` 与 `CarrierDomain` 核对；备份导出升级为 `UIDocumentPickerViewController` 直存「文件」（完成/取消/销毁时自动清理临时包），指南补充「卸载 vs 删除 App」说明。
+- **保留原有可用性与自救能力（修复 PR #8 的 4 项回退）**：继续兼容 `72.0.1 / 73.0 / 74.0 / 74.0.2 / 74.5.2` 等任意版本（不写死 `74.0.2`）；保留自动提权读取（避免冷启动按钮永久置灰）；保留官方纯净底稿兜底、强力重置、完整摘要字段（`PRI / SA / VoNR / NRCA / CarrierDomain / 目录锁`）以及手动关机重启指南。
+
+### 择优合入 PR #5（新增 CUniq HK · PLMN `45407` 支持，待真机反馈核验）
+- **独立 `CUniqHK5GA.bundle` 与防串包**：新增 `45407`（`Unicom_hk.bundle`）识别、手选与 PLMN 子菜单，拆细关键词 `unicom_cn` / `unicom_hk` 防止与大陆联通串包；覆盖双卡恢复、备份白名单、脏基线检测、官方兜底、强力重置与内置素材自检（五家共 34 项校验）。
+- **修复 PR #5 的 4 项问题**：补齐 `signatures/overrides_V64AP.plist`（复用官方 `cuniq_sig_override.plist`，对齐大陆四家 `V64` 布局）；在 `cuniq_official_742_clean.plist` 补齐 `ShowVoNRSwitch` / `SupportsVoNR` 以通过门禁；新增 `targetPRIVersionForCarrierType:` 区分 CUniq HK **`0.1.161`** 与大陆四家 `6.2.162`（修复兜底恢复写死 `6.2.162`）；补全 `scripts/build_ipa_macos.sh` 资源断言与 `verify_repo.py` 9 份底稿校验。
+
 ## [1.4.7] (build 20) - 2026-12-30
 
 三档机型/基带分级适配（含老高通 14/15/16 安全兼容模式）、备份恢复链路全面加固、一屏精简诊断摘要、日志尾留滚动与 `Assets.car` 无损瘦身（含未单独发包的 `1.4.6` 全部改动）。
