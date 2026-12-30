@@ -73,6 +73,9 @@
     UILabel *_backupSubLabel;
     UIImageView *_deviceIconView;
     UILabel *_deviceModeLabel;
+    UISwitch *_dirLockSwitch;
+    UILabel *_dirLockSubLabel;
+    UISwitch *_wifiSASwitch;
     NSDictionary *_lastCompat;
 }
 
@@ -300,6 +303,9 @@
     _backupSubLabel = bkSub;
     [_rootStack addArrangedSubview:backupCard];
     [self refreshBackupCardSummary];
+
+    [_rootStack addArrangedSubview:[self buildDirLockToggleCard]];
+    [_rootStack addArrangedSubview:[self buildWiFiSAToggleCard]];
 
     UIView *guideCard = MKRowCard(@"book.closed.fill", [UIColor systemIndigoColor],
                                   @"问题指南",
@@ -579,6 +585,7 @@
             if (compatNow) [s applyCompatInfo:compatNow];
             if (st1) [s applyStatus:st1 toSlot:@"1"];
             if (st2) [s applyStatus:st2 toSlot:@"2"];
+            [s refreshDirLockCard];
         });
     } @catch (__unused NSException *ex) {
         _refreshInFlight = NO;
@@ -595,10 +602,11 @@
 
     BOOL ready = [st[@"ok"] boolValue];
     BOOL legacyReady = [st[@"legacy_compat"] boolValue];
+    BOOL roamReady = [st[@"roam_sa"] boolValue];
     BOOL linkConflict = [st[@"link_conflict"] boolValue];
     BOOL ovRead = [st[@"ov_readable"] boolValue];
     NSString *newStatusText = ready
-        ? (legacyReady ? @"兼容模式已开启" : @"已开启 5G/5GA")
+        ? (roamReady ? @"漫游 5G SA 已开启" : (legacyReady ? @"兼容模式已开启" : @"已开启 5G/5GA"))
         : (linkConflict ? @"主/副软链不一致" : (!ovRead ? @"读取中（点此刷新）" : @"未开启"));
     UIColor *newColor = ready ? CBNGreen() : ((linkConflict || !ovRead) ? [UIColor systemOrangeColor] : CBNSub());
     NSString *newIcon = ready ? @"checkmark.circle.fill" : (linkConflict ? @"exclamationmark.triangle.fill" : (!ovRead ? @"arrow.clockwise" : @"circle"));
@@ -641,6 +649,15 @@
             if (sub.length) [sub appendString:@" · "];
             [sub appendString:([st[@"dir_locked"] boolValue] ? @"已锁" : @"⚠️ 未锁")];
         }
+        if ([st[@"sa_on_wifi"] boolValue]) {
+            if (sub.length) [sub appendString:@" · "];
+            [sub appendString:@"Wi-Fi保SA"];
+        }
+        NSString *nrInd = [st[@"nr_indicator"] isKindOfClass:[NSString class]] ? st[@"nr_indicator"] : @"";
+        if (nrInd.length && ![nrInd isEqualToString:@"NRCA"]) {
+            if (sub.length) [sub appendString:@" · "];
+            [sub appendString:([nrInd isEqualToString:@"NRPlus"] ? @"5G+" : ([nrInd isEqualToString:@"NRUC"] ? @"5G UC" : ([nrInd isEqualToString:@"NRUWB"] ? @"5G UW" : nrInd)))];
+        }
     } else {
         if (simMc.length) [sub appendFormat:@"识别码 %@", simMc];
         if (ovVer.length) {
@@ -670,16 +687,15 @@
     NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     __weak typeof(self) ws = self;
 
-    NSArray *pairs = @[
+    NSArray *mainlandPairs = @[
         @[@"自动识别", @""],
         @[@"中国移动", @"cmcc"],
         @[@"中国联通", @"unicom"],
-        @[@"CUniq HK", @"cuniq"],
         @[@"中国电信", @"telecom"],
         @[@"中国广电", @"cbn"]
     ];
     NSMutableArray<UIAction *> *carrierActions = [NSMutableArray array];
-    for (NSArray *pair in pairs) {
+    for (NSArray *pair in mainlandPairs) {
         NSString *title = pair[0], *val = pair[1];
         UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
             ViewController *s = ws;
@@ -693,6 +709,28 @@
         act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [carrierActions addObject:act];
     }
+
+    NSArray *hkPairs = @[
+        @[@"CUniq HK（45407）", @"cuniq", @"贡献：PR #5 · chengbaojian6676-arch"],
+        @[@"港澳漫游 5G SA（CMHK / CTM）", @"hkroam", @"方案致谢：taotao5/CarrierSA"]
+    ];
+    NSMutableArray<UIAction *> *hkActions = [NSMutableArray array];
+    for (NSArray *pair in hkPairs) {
+        NSString *title = pair[0], *val = pair[1], *credit = pair[2];
+        UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
+            ViewController *s = ws;
+            if (!s) return;
+            [s setManualType:val forSlot:slot];
+            dispatch_async(s->workQueue, ^{
+                ViewController *s2 = ws;
+                if (s2) [s2 refreshBothSlotsReadOnly];
+            });
+        }];
+        act.subtitle = credit;
+        act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [hkActions addObject:act];
+    }
+    UIMenu *hkGroup = [UIMenu menuWithTitle:@"港澳运营商" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:hkActions];
 
     NSMutableArray *entries = [NSMutableArray array];
     if ([cType isEqualToString:@"unicom"]) {
@@ -767,8 +805,30 @@
     UIImage *plmnIcon = [UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"];
     NSString *plmnTitle = [NSString stringWithFormat:@"PLMN 归属域（%@）", [curPlmn isEqualToString:@"auto"] ? @"自动" : curPlmn];
     UIMenu *plmnMenu = [UIMenu menuWithTitle:plmnTitle image:plmnIcon identifier:nil options:0 children:plmnActions];
+    NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
+    NSArray *iconPairs = @[
+        @[@"5GA（默认）", @"NRCA"],
+        @[@"5G+", @"NRPlus"],
+        @[@"5G UC", @"NRUC"],
+        @[@"5G UW", @"NRUWB"]
+    ];
+    NSMutableArray<UIAction *> *iconActions = [NSMutableArray array];
+    for (NSArray *ip in iconPairs) {
+        NSString *ititle = ip[0], *ival = ip[1];
+        UIAction *iact = [UIAction actionWithTitle:ititle image:nil identifier:nil handler:^(__kindof UIAction * _) {
+            [NSUserDefaults.standardUserDefaults setObject:ival forKey:@"nr_icon_pref"];
+            ViewController *s = ws;
+            if (s) [s showAlert:@"5G 图标偏好已保存" msg:[NSString stringWithFormat:@"下次点「开启 5G/5GA」重新写入并关机重启后，状态栏将优先使用「%@」。", ititle]];
+        }];
+        iact.state = [curIcon isEqualToString:ival] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [iconActions addObject:iact];
+    }
+    NSString *curIconLabel = [curIcon isEqualToString:@"NRPlus"] ? @"5G+" : ([curIcon isEqualToString:@"NRUC"] ? @"5G UC" : ([curIcon isEqualToString:@"NRUWB"] ? @"5G UW" : @"5GA"));
+    UIMenu *iconMenu = [UIMenu menuWithTitle:[NSString stringWithFormat:@"5G 图标（%@）", curIconLabel]
+                                       image:[UIImage systemImageNamed:@"5g.circle"]
+                                  identifier:nil options:0 children:iconActions];
     UIMenu *carrierGroup = [UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:carrierActions];
-    return [UIMenu menuWithTitle:[NSString stringWithFormat:@"卡 %@ 运营商与归属域", slot] children:@[carrierGroup, plmnMenu]];
+    return [UIMenu menuWithTitle:[NSString stringWithFormat:@"卡 %@ 运营商与选项", slot] children:@[carrierGroup, hkGroup, plmnMenu, iconMenu]];
 }
 
 #pragma mark - 开启 / 恢复 操作流（统一走 weakSelf + 共享权限等待）
@@ -842,13 +902,18 @@
 
     NSString *title = [eng carrierTitleForType:cType];
     BOOL isLegacy = [compat[@"mode"] isEqualToString:@"legacy_overlay_only"];
-    NSString *alertTitle = isLegacy
-        ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
-        : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title];
+    BOOL isRoam = (!isLegacy && [cType isEqualToString:@"hkroam"]);
+    NSString *alertTitle = isRoam
+        ? [NSString stringWithFormat:@"开启卡 %@ 港澳漫游 5G SA？", slot]
+        : (isLegacy
+            ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
+            : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]);
     NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
-    NSString *baseMsg = isLegacy
-        ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason]
-        : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。";
+    NSString *baseMsg = isRoam
+        ? @"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等 10 秒再开机】。"
+        : (isLegacy
+            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason]
+            : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。");
     NSString *alertMsg = prefWarn.length ? [NSString stringWithFormat:@"⚠️ %@\n\n%@", prefWarn, baseMsg] : baseMsg;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg
@@ -1294,6 +1359,123 @@
     [self openGuideTopic:nil];
 }
 
+- (UIView *)buildSwitchCardWithIcon:(NSString *)sym color:(UIColor *)tint title:(NSString *)title subtitle:(NSString *)subtitle subOut:(UILabel **)subOut switchOut:(UISwitch **)swOut action:(SEL)action {
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:20.0 interactive:NO];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    UIView *cv = card.contentView;
+
+    UIView *iconBg = [[UIView alloc] init];
+    iconBg.backgroundColor = [tint colorWithAlphaComponent:0.16];
+    SA_ApplySquircle(iconBg, 10.0);
+    iconBg.translatesAutoresizingMaskIntoConstraints = NO;
+    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIFontWeightSemibold];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:sym withConfiguration:ic]];
+    iv.tintColor = tint;
+    iv.contentMode = UIViewContentModeScaleAspectFit;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [iconBg addSubview:iv];
+
+    UILabel *tL = MKLabel(title, 15, UIFontWeightSemibold, CBNInk());
+    UILabel *sL = MKLabel(subtitle, 12, UIFontWeightRegular, CBNSub());
+    sL.numberOfLines = 0;
+
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.onTintColor = tint;
+    sw.translatesAutoresizingMaskIntoConstraints = NO;
+    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+
+    for (UIView *v in @[iconBg, tL, sL, sw]) [cv addSubview:v];
+    [NSLayoutConstraint activateConstraints:@[
+        [iconBg.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:16],
+        [iconBg.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [iconBg.widthAnchor constraintEqualToConstant:34],
+        [iconBg.heightAnchor constraintEqualToConstant:34],
+        [iv.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
+        [iv.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor],
+        [tL.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
+        [tL.leadingAnchor constraintEqualToAnchor:iconBg.trailingAnchor constant:12],
+        [tL.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
+        [sL.topAnchor constraintEqualToAnchor:tL.bottomAnchor constant:2],
+        [sL.leadingAnchor constraintEqualToAnchor:tL.leadingAnchor],
+        [sL.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
+        [sL.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-12],
+        [sw.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
+        [sw.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-16],
+        [card.heightAnchor constraintGreaterThanOrEqualToConstant:60]
+    ]];
+    if (subOut) *subOut = sL;
+    if (swOut) *swOut = sw;
+    return card;
+}
+
+- (UIView *)buildDirLockToggleCard {
+    UILabel *sub = nil;
+    UISwitch *sw = nil;
+    UIView *card = [self buildSwitchCardWithIcon:@"lock.shield.fill" color:CBNGreen()
+                                           title:@"目录防回写锁（0555+uchg）"
+                                        subtitle:@"切 eSIM 或进卡贴菜单前关闭，不删已写配置"
+                                          subOut:&sub switchOut:&sw action:@selector(onToggleDirLock:)];
+    _dirLockSubLabel = sub;
+    _dirLockSwitch = sw;
+    return card;
+}
+
+- (UIView *)buildWiFiSAToggleCard {
+    UISwitch *sw = nil;
+    UIView *card = [self buildSwitchCardWithIcon:@"wifi" color:CBNBlue()
+                                           title:@"SA on Wi-Fi（连 Wi-Fi 保 SA）"
+                                        subtitle:@"试验选项：重新点「开启 5G/5GA」后写入生效"
+                                          subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
+    sw.on = [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
+    _wifiSASwitch = sw;
+    return card;
+}
+
+- (void)refreshDirLockCard {
+    if (!_dirLockSwitch) return;
+    NSDictionary *ls = [eng directoryLockStatus];
+    BOOL readable = [ls[@"readable"] boolValue];
+    BOOL allLocked = [ls[@"allLocked"] boolValue];
+    NSInteger lc = [ls[@"lockedCount"] integerValue];
+    NSInteger tot = [ls[@"total"] integerValue];
+    [_dirLockSwitch setOn:allLocked animated:YES];
+    _dirLockSubLabel.text = !readable
+        ? @"待授权读取 · 切 eSIM 或进卡贴菜单前关闭"
+        : (allLocked
+            ? [NSString stringWithFormat:@"%ld/%ld 已锁定 · 切 eSIM 前可先关闭（不删配置）", (long)lc, (long)tot]
+            : [NSString stringWithFormat:@"%ld/%ld 锁定 · 已解锁状态可切 eSIM 或操作卡贴", (long)lc, (long)tot]);
+}
+
+- (void)onToggleDirLock:(UISwitch *)sender {
+    BOOL targetLocked = sender.isOn;
+    if (_isBusy) {
+        [sender setOn:!targetLocked animated:YES];
+        return;
+    }
+    sender.enabled = NO;
+    __weak typeof(self) ws = self;
+    dispatch_async(workQueue, ^{
+        ViewController *sBg = ws;
+        if (!sBg) return;
+        NSError *err = nil;
+        BOOL ok = [sBg->eng setCarrierDirectoriesLocked:targetLocked error:&err];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            ViewController *s = ws;
+            if (!s) return;
+            sender.enabled = YES;
+            [s refreshDirLockCard];
+            if (!ok) {
+                [sender setOn:!targetLocked animated:YES];
+                [s showAlert:(targetLocked ? @"锁定失败" : @"解锁失败") msg:(err.localizedDescription ?: @"未取得读写权限")];
+            }
+        });
+    });
+}
+
+- (void)onToggleWiFiSA:(UISwitch *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:sender.isOn forKey:@"sa_on_wifi_enabled"];
+}
+
 - (void)onOpenLicense {
     NSString *notice = @"# 开源协议与版权声明\n\n"
         "本项目 iphone18promax5ga（运营商5GA助手）由 biglod 维护，唯一官方仓库：\n"
@@ -1304,13 +1486,16 @@
         "• 作者从未授权任何个人或商家以“原创”“独家破解”“官方合作”名义宣传、收费代刷或倒卖本工具。\n"
         "• 任何二次分发、修改、打包或商业分发（含随设备/服务附带交付安装包），须保留原版权声明、许可证文件与本界面声明，标注改动及日期，并按 GPL-3.0 第 6 条提供对应源代码；违约将按第 8 条自动终止授权。\n"
         "• 视频引用、演示或评测请显著标注项目名、作者 biglod 及仓库地址。\n\n"
-        "## 第三方开源组件致谢\n"
+        "## 第三方开源组件与社区贡献致谢\n"
         "1. hotd0g — Simon Münch (@lostfnm), GPL-3.0-or-later\n"
         "   https://github.com/lostfnm/hotd0g\n"
         "2. worse_query / WQ Files (WQAccess) — Taj C (@forcequitOS), GPL-3.0-or-later\n"
         "   https://github.com/forcequitOS/worse_query\n"
-        "3. 配置适配思路参考自 CarrierLab 等社区开源项目。\n\n"
-        "声明日期：2026年12月28日";
+        "3. taotao5/CarrierSA（Fork 自 campsv/CarrierSwitch）, GPL-3.0-or-later\n"
+        "   致谢港澳漫游 NonPublicNetwork.bundle 动态挂载、AllowSAOnWiFiAssociation 与手动目录锁开关思路\n"
+        "4. 社区 PR 贡献：@firstlightwcx (PR #8 状态核对/蜂窝制式/隐私脱敏/文件导出)、@chengbaojian6676-arch (PR #5 CUniq HK 45407)。\n"
+        "5. 配置适配思路参考自 CarrierLab 等社区开源项目。\n\n"
+        "声明日期：2026年12月30日";
     [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"开源协议与版权声明" reportText:notice] animated:YES];
 }
 

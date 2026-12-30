@@ -6,7 +6,7 @@
 ## 1. 项目概览
 - **目标**：iPhone 17 系列 / 美版 iPhone 18 Pro Max（X80 完整模式）及 iPhone 14/15/16 高通系列（老高通 Overlay-only 兼容模式）运营商 5G / 5GA 参数配置工具（C1/C1X/C2 与 ≤iPhone 13 硬拦截），纯本地运行、无联网上报，GPL-3.0-or-later。
 - **技术栈**：Objective-C（ARC，iOS 15.0+）+ `Vendor/WQAccess`（hotd0g / worse_query）。
-- **当前版本**：`1.4.8 (build 21)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
+- **当前版本**：`1.5.0 (build 22)`（基于稳定基线 `v1.3.3` 干净重构；旧 `v1.3.4～v1.3.9` 已弃用）。
 - **Bundle ID**：`com.cbn5g.helper.orbitb7636514`，显示名：`运营商5GA助手`。
 
 ## 2. 目录速览

@@ -657,6 +657,65 @@ static BOOL SA_IsAllowedBackupTargetPath(NSString *path, BOOL isDir) {
     return NO;
 }
 
+static NSString * const kNonPublicBundleDir = @"/System/Library/Carrier Bundles/iPhone/NonPublicNetwork.bundle";
+static NSString * const kNonPublicDefaultVer = @"0.1.161";
+
+static NSString *SA_Preferred5GIndicator(void) {
+    NSString *v = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"];
+    NSSet *allowed = [NSSet setWithArray:@[@"NRCA", @"NRPlus", @"NRUC", @"NRUWB"]];
+    return (v.length && [allowed containsObject:v]) ? v : @"NRCA";
+}
+
+static BOOL SA_SAOnWiFiEnabled(void) {
+    return [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
+}
+
+// 动态解析系统 NonPublicNetwork.bundle 内的高通 .der.pri（适配港澳漫游 CMHK / CTM 等，无文件则安全返回 NO）
+static BOOL SA_ResolveNonPublicPri(NSString *overlayPath, NSString **relPathOut, NSString **versionOut) {
+    wq_grant(kSysBundlesRoot);
+    wq_grant(kNonPublicBundleDir);
+    if (!SA_ExistsDir(kNonPublicBundleDir)) return NO;
+    NSArray<NSString *> *entries = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:kNonPublicBundleDir error:nil]
+                                    sortedArrayUsingSelector:@selector(compare:)];
+    if (!entries.count) return NO;
+    NSString *hw = SA_ExtractBoardCode(overlayPath.lastPathComponent);
+    NSString *chosenPri = nil;
+    NSString *chosenVer = nil;
+
+    for (NSString *entry in entries) {
+        if (![entry hasPrefix:@"overrides_"] || ![entry hasSuffix:@".plist"]) continue;
+        NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:[kNonPublicBundleDir stringByAppendingPathComponent:entry]];
+        if (![d isKindOfClass:[NSDictionary class]]) continue;
+        NSString *pn = [d[@"DerPriFileName"] isKindOfClass:[NSString class]] ? d[@"DerPriFileName"] : nil;
+        if (!pn.length || ![pn hasSuffix:@".der.pri"]) continue;
+        NSString *priFull = [kNonPublicBundleDir stringByAppendingPathComponent:pn];
+        struct stat stP;
+        if (!SA_Lstat(priFull, &stP)) continue;
+        NSString *ver = [d[@"DerPriFileVersion"] isKindOfClass:[NSString class]] ? d[@"DerPriFileVersion"] : nil;
+        BOOL hwMatch = (hw.length > 0 && ([entry containsString:hw] || [pn containsString:hw]));
+        if (!chosenPri || hwMatch) {
+            chosenPri = pn;
+            chosenVer = ver.length ? ver : kNonPublicDefaultVer;
+            if (hwMatch) break;
+        }
+    }
+    if (!chosenPri) {
+        for (NSString *entry in entries) {
+            if (![entry hasSuffix:@".der.pri"]) continue;
+            BOOL hwMatch = (hw.length > 0 && [entry containsString:hw]);
+            if (!chosenPri || hwMatch) {
+                chosenPri = entry;
+                chosenVer = kNonPublicDefaultVer;
+                if (hwMatch) break;
+            }
+        }
+    }
+    if (!chosenPri.length) return NO;
+    if (relPathOut) *relPathOut = [@"../../../../../../System/Library/Carrier Bundles/iPhone/NonPublicNetwork.bundle" stringByAppendingPathComponent:chosenPri];
+    if (versionOut) *versionOut = chosenVer ?: kNonPublicDefaultVer;
+    return YES;
+}
+
 static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsigned long long keepBytes) {
     NSDictionary *attrs = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil];
     unsigned long long fsz = attrs ? attrs.fileSize : 0;
@@ -686,12 +745,12 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 + (NSString *)appVersionShort {
     NSString *v = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return v.length ? v : @"1.4.8";
+    return v.length ? v : @"1.5.0";
 }
 
 + (NSString *)appBuildString {
     NSString *b = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"];
-    return b.length ? b : @"21";
+    return b.length ? b : @"22";
 }
 
 - (void)recordLastOperationSummary:(NSString *)op slot:(nullable NSString *)slot carrierType:(nullable NSString *)cType ok:(BOOL)ok detail:(nullable NSString *)detail {
@@ -797,7 +856,10 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
             // 逐个检查全部 4 个软链，避免副卡为非 X80/非旧高通（如 C2）时被主卡遮蔽
             if (!priExplicitUnknownNonX80) {
-                if (pn.length > 0 && [pn rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound && [pn rangeOfString:@"overrides_D"].location == NSNotFound) {
+                if (pn.length > 0
+                    && [pn rangeOfString:@"overrides_V53_V54_V57"].location == NSNotFound
+                    && [pn rangeOfString:@"overrides_D"].location == NSNotFound
+                    && [pn rangeOfString:@"NonPublicNetwork.bundle/"].location == NSNotFound) {
                     priExplicitUnknownNonX80 = YES;
                     unknownBoardHint = bd ?: @"";
                     unknownPriName = pn;
@@ -1214,6 +1276,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     if ([type isEqualToString:@"cmcc"]) return @"中国移动";
     if ([type isEqualToString:@"unicom"]) return @"中国联通";
     if ([type isEqualToString:@"cuniq"]) return @"CUniq HK";
+    if ([type isEqualToString:@"hkroam"]) return @"港澳漫游 5G SA";
     if ([type isEqualToString:@"telecom"]) return @"中国电信";
     return @"未识别运营商";
 }
@@ -1223,6 +1286,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
     if ([type isEqualToString:@"cmcc"]) return @[@"46000", @"46002", @"46004", @"46007", @"46008", @"46013"];
     if ([type isEqualToString:@"unicom"]) return @[@"46001", @"46006", @"46009", @"46010"];
     if ([type isEqualToString:@"cuniq"]) return @[@"45407"];
+    if ([type isEqualToString:@"hkroam"]) return @[@"45412", @"45500", @"45501", @"45502", @"45503", @"45504", @"45505", @"45506", @"45507"];
     if ([type isEqualToString:@"telecom"]) return @[@"46011", @"46003", @"46005", @"46012"];
     return @[];
 }
@@ -1259,7 +1323,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
 
 - (NSString *)carrierTypeFromMCCMNC:(NSString *)code {
     if (code.length < 5) return nil;
-    for (NSString *t in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"]) {
+    for (NSString *t in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"]) {
         if ([[self mccmncListForCarrierType:t] containsObject:code]) return t;
         // 前缀匹配（如 46012 已在列表，双保险按前 4~5 位精确码表匹配）
     }
@@ -1323,13 +1387,14 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     if ([cname containsString:@"广电"]) return @"cbn";
     if ([cname containsString:@"移动"]) return @"cmcc";
     if ([cname.lowercaseString containsString:@"cuniq"]) return @"cuniq";
+    if ([cname.lowercaseString containsString:@"cmhk"] || [cname.lowercaseString containsString:@"ctm"] || [cname containsString:@"澳门电讯"]) return @"hkroam";
     if ([cname containsString:@"联通"]) return @"unicom";
     if ([cname containsString:@"电信"]) return @"telecom";
     return @"unknown";
 }
 
 - (NSString *)normalizeCarrierType:(NSString *)type forSlot:(NSString *)slot {
-    NSArray *valid = @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"];
+    NSArray *valid = @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"];
     if (type && [valid containsObject:type]) return type;
     return [self carrierTypeForSlotAuto:slot];
 }
@@ -1621,6 +1686,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         BOOL anyOvRead = NO;
         BOOL foundReady = NO;
         BOOL legacyReady = NO;
+        BOOL roamReady = NO;
+        BOOL wifiSAOn = NO;
+        NSString *nrIndicator = @"";
         BOOL isLegacyMode = [[self deviceCompatibilityInfo][@"mode"] isEqualToString:@"legacy_overlay_only"];
         NSString *priVer = @"";
         NSString *priName = @"";
@@ -1639,9 +1707,11 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             BOOL sw = CBNTrue(d[@"Show5GStandaloneSwitch"]);
             BOOL def = CBNTrue(d[@"Enable5GStandaloneByDefault"]);
             BOOL sa = sw || def;
-            BOOL nrca = ([d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] && [(NSString *)d[@"DataIndicatorOverrideForNRMmwave"] length] > 0);
+            NSString *curInd = [d[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] ? d[@"DataIndicatorOverrideForNRMmwave"] : @"";
+            BOOL nrca = curInd.length > 0;
             BOOL vonrSw = CBNTrue(d[@"ShowVoNRSwitch"]);
             BOOL vonrSup = CBNTrue(d[@"SupportsVoNR"]);
+            BOOL curWifiSA = CBNTrue(d[@"AllowSAOnWiFiAssociation"]);
             BOOL curApnOK = CBNHasIMSAccessPoint(d[@"apns"]);
             NSString *curDom = @"";
             if ([d[@"IMSConfig"] isKindOfClass:[NSDictionary class]] && [d[@"IMSConfig"][@"SIM"] isKindOfClass:[NSDictionary class]]) {
@@ -1657,11 +1727,13 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 if ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]) priMatch = YES;
             }
             BOOL priVerOK = (!pv.length || [pv isEqualToString:expectedPriVer]);
+            BOOL roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && sw && def && vonrSw && vonrSup);
             BOOL legacySwitchesReady = (isLegacyMode && sw && def && nrca && vonrSw && vonrSup);
-            if ((priMatch && priVerOK) || legacySwitchesReady) {
+            if ((priMatch && priVerOK) || roamMatch || legacySwitchesReady) {
                 foundReady = YES;
-                legacyReady = (!priMatch && legacySwitchesReady);
-                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : expectedPriVer);
+                roamReady = (!(priMatch && priVerOK) && roamMatch);
+                legacyReady = (!(priMatch && priVerOK) && !roamMatch && legacySwitchesReady);
+                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : (roamReady ? kNonPublicDefaultVer : expectedPriVer));
                 priName = pn.length ? pn : @"原生PRI";
                 matchedFile = p.lastPathComponent;
                 saOn = sa;
@@ -1669,6 +1741,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 saDefaultOn = def;
                 nrcaOn = nrca;
                 vonrOn = vonrSw;
+                wifiSAOn = curWifiSA;
+                nrIndicator = curInd;
                 imsApnOK = curApnOK;
                 carrierDomain = curDom;
                 effOvPath = p;
@@ -1681,6 +1755,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 saDefaultOn = def;
                 nrcaOn = nrca;
                 vonrOn = vonrSw;
+                wifiSAOn = curWifiSA;
+                nrIndicator = curInd;
                 imsApnOK = curApnOK;
                 carrierDomain = curDom;
                 effOvPath = p;
@@ -1693,9 +1769,13 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         if (linkConflict) {
             summary = [NSString stringWithFormat:@"%@ 主/副软链不一致（卡 %@ · 请核对）", info[@"title"], s];
         } else if (configLooksReady) {
-            summary = legacyReady
-                ? [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI）", info[@"title"], s]
-                : [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
+            if (roamReady) {
+                summary = [NSString stringWithFormat:@"%@ 漫游 5G SA 已开启（卡 %@）", info[@"title"], s];
+            } else if (legacyReady) {
+                summary = [NSString stringWithFormat:@"%@ 兼容模式已开启（卡 %@ · 保留原生 PRI）", info[@"title"], s];
+            } else {
+                summary = [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
+            }
             if (!priVer.length) priVer = expectedPriVer;
         } else if (ovReadable) {
             summary = [NSString stringWithFormat:@"%@ 当前为系统原生配置（卡 %@）", info[@"title"], s];
@@ -1709,14 +1789,15 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         NSString *ovVer = ident[@"version"] ?: SA_ExtractOverlayVersion(effOvPath.lastPathComponent);
         NSString *redactedEff = CBNRedactedOverlayName(effOvPath.lastPathComponent);
         NSMutableString *rep = [NSMutableString string];
-        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  5GA 标识（NRCA）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
+        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  SA on Wi-Fi（AllowSAOnWiFiAssociation）：%@\n  5G 图标（DataIndicatorOverrideForNRMmwave）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
             s, info[@"title"], info[@"mccmnc"], [(NSString *)info[@"simMCCMNC"] length] ? info[@"simMCCMNC"] : @"未读到",
             ovReadable ? @"是" : @"否（沙盒权限未开，非判定未开启）",
             configLooksReady ? @"是" : (linkConflict ? @"否（主/副软链冲突）" : (ovReadable ? @"否" : @"未知(未读到)")),
             redactedEff, ovVer.length ? ovVer : @"未知",
             linkConflict ? @"否（carrier 与 operator 指向不同文件）" : @"是",
             priVer, priName,
-            saSwitchOn ? @"开" : @"关/隐藏", saDefaultOn ? @"开" : @"关", nrcaOn ? @"开" : @"无", vonrOn ? @"开" : @"关/未开",
+            saSwitchOn ? @"开" : @"关/隐藏", saDefaultOn ? @"开" : @"关",
+            wifiSAOn ? @"开" : @"关", nrIndicator.length ? nrIndicator : @"无", vonrOn ? @"开" : @"关/未开",
             ovReadable ? (imsApnOK ? @"有" : @"未在 Overlay 中声明") : @"未知",
             carrierDomain.length ? carrierDomain : @"(自动/未硬编码)",
             (long)linkOK, (long)lockedDirs];
@@ -1728,6 +1809,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         return @{
             @"ok": @(configLooksReady),
             @"legacy_compat": @(legacyReady),
+            @"roam_sa": @(roamReady),
+            @"sa_on_wifi": @(wifiSAOn),
+            @"nr_indicator": nrIndicator,
             @"link_conflict": @(linkConflict),
             @"ims_apn_ok": @(imsApnOK),
             @"carrier_domain": carrierDomain,
@@ -2104,6 +2188,180 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
 // 老高通（14/15/16 系列）安全兼容模式：保留原生 PRI（DerPriFileName / DerPriFileVersion）与全部软链不动，
 // 仅在现有 Overlay 文件上原地开启独立 5G / VoNR / 5GA 开关（及可选手动 PLMN），不写入 X80 的 6.2.162 PRI 目录。
+- (NSDictionary *)directoryLockStatus {
+    NSArray<NSString *> *dirs = @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir];
+    NSInteger locked = 0, readable = 0;
+    struct stat st;
+    for (NSString *d in dirs) {
+        if (SA_Lstat(d, &st)) {
+            readable++;
+            if (((st.st_mode & 0777) == 0555) || (st.st_flags & UF_IMMUT)) locked++;
+        }
+    }
+    return @{
+        @"lockedCount": @(locked),
+        @"total": @((NSInteger)dirs.count),
+        @"allLocked": @(readable == (NSInteger)dirs.count && locked == (NSInteger)dirs.count),
+        @"readable": @(readable > 0)
+    };
+}
+
+- (BOOL)setCarrierDirectoriesLocked:(BOOL)locked error:(NSError **)error {
+    NSLock *opLockRef = _opLock;
+    if (![opLockRef tryLock]) {
+        if (error) *error = SA_MakeError(@"已有其他操作正在执行，请稍候再试。");
+        return NO;
+    }
+    __attribute__((cleanup(SA_NSUnlockCleanup))) NSLock *autoCleanupLock = opLockRef;
+    if (![self ensureBaseGrants]) {
+        if (error) *error = SA_MakeErrorCode(1001, @"未取得系统目录读写权限，目录锁状态未改动。");
+        return NO;
+    }
+    NSArray<NSString *> *dirs = @[kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kOverlayDir];
+    NSMutableArray<NSString *> *errs = [NSMutableArray array];
+    for (NSString *d in dirs) {
+        if (!SA_ExistsDir(d)) continue;
+        NSString *ue = nil;
+        if (!SA_ApplyDirMode(d, locked ? 0555 : 0755, locked, &ue)) {
+            [errs addObject:[NSString stringWithFormat:@"%@：%@", d.lastPathComponent, ue ?: @"失败"]];
+        }
+    }
+    if (errs.count > 0) {
+        NSString *msg = [errs componentsJoinedByString:@"；"];
+        [self log:@"❌ 手动%@目录失败：%@", locked ? @"锁定" : @"解锁", msg];
+        [self recordLastOperationSummary:(locked ? @"锁定目录" : @"解锁目录") slot:nil carrierType:nil ok:NO detail:msg];
+        if (error) *error = SA_MakeError(msg);
+        return NO;
+    }
+    [self log:@"%@ 4 个配置目录（0%@%@）", locked ? @"🔒 已手动锁定" : @"🔓 已手动解锁", locked ? @"555" : @"755", locked ? @"+uchg" : @"，未删已写配置"];
+    [self recordLastOperationSummary:(locked ? @"锁定目录" : @"解锁目录") slot:nil carrierType:nil ok:YES detail:(locked ? @"4/4 已锁定" : @"4/4 已解锁（不删除配置）")];
+    return YES;
+}
+
+// 港澳漫游 5G SA（CMHK / CTM 等）：保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 的高通 .der.pri（致谢 taotao5/CarrierSA）
+- (BOOL)installRoamingSAForSlot:(NSString *)slot error:(NSError **)error {
+    NSLock *opLockRef = _opLock;
+    if (![opLockRef tryLock]) {
+        if (error) *error = SA_MakeError(@"已有另一个操作正在进行中，请稍候再试。");
+        return NO;
+    }
+    __attribute__((cleanup(SA_NSUnlockCleanup))) NSLock *autoCleanupLock = opLockRef;
+    NSString *s = [self normalizeSlot:slot];
+    [self reportProgress:0 total:4 title:@"① 检查漫游卡 Overlay 与系统 PRI"];
+    [self log:@"══ 开始港澳漫游 5G SA 增强（卡 %@ · 方案致谢 taotao5/CarrierSA）══", s];
+
+    if (![self ensureBaseGrants]) {
+        if (error) *error = SA_MakeErrorCode(1001, @"系统目录读写权限未就绪，未改动任何文件。");
+        return NO;
+    }
+    NSArray *links = [self linkPathsForSlot:s];
+    NSMutableOrderedSet<NSString *> *targets = [NSMutableOrderedSet orderedSet];
+    for (NSString *lp in @[links[2], links[3]]) {
+        NSString *absT = SA_ResolvedLinkAbsPath(lp);
+        if (absT.length && [absT hasSuffix:@".plist"]) [targets addObject:absT];
+    }
+    if (targets.count == 0) {
+        NSString *msg = [NSString stringWithFormat:@"未读到卡 %@ 当前指向的原生 Overlay，请确认该卡已插好并启用。", s];
+        [self recordLastOperationSummary:@"港澳漫游 5G SA" slot:s carrierType:@"hkroam" ok:NO detail:msg];
+        if (error) *error = SA_MakeError(msg);
+        return NO;
+    }
+
+    NSString *npRel = nil;
+    NSString *npVer = nil;
+    if (!SA_ResolveNonPublicPri(targets.firstObject, &npRel, &npVer)) {
+        NSString *msg = @"当前系统未找到或无法读取 NonPublicNetwork.bundle 的高通 .der.pri（可能是苹果自研基带机型或系统限制），已安全中止。";
+        [self log:@"❌ %@", msg];
+        [self recordLastOperationSummary:@"港澳漫游 5G SA" slot:s carrierType:@"hkroam" ok:NO detail:msg];
+        if (error) *error = SA_MakeError(msg);
+        return NO;
+    }
+    [self log:@"  已解析系统漫游 PRI：%@ (ver=%@)", npRel.lastPathComponent, npVer];
+
+    [self reportProgress:1 total:4 title:@"② 自动备份当前配置"];
+    NSString *root = [self safeBackupsRootDir];
+    if (![self ensureOriginalBaselineOnce:root]) {
+        [self log:@"  提示：未能新建 original_baseline，继续保存本次快照。"];
+    }
+    NSString *ts = [NSString stringWithFormat:@"%f", [NSDate date].timeIntervalSince1970];
+    NSString *snapDir = [root stringByAppendingPathComponent:[@"install_" stringByAppendingString:ts]];
+    NSMutableSet *allLinks = [NSMutableSet setWithArray:[self linkPathsForSlot:@"1"]];
+    [allLinks addObjectsFromArray:[self linkPathsForSlot:@"2"]];
+    NSArray *dirsSnap = @[kCBRoot, kOverlayDir, kBundleLinksDir, kCBLibDir, kPrefsLinkDir, kQPEDir];
+    if (![self recordSnapshotForDirs:dirsSnap links:allLinks.allObjects overlays:targets.array extraFiles:@[] metadata:@{@"slot": s, @"carrier_type": @"hkroam", @"install_mode": @"nonpublic_roaming"} backupDir:snapDir]) {
+        if (error) *error = SA_MakeErrorCode(1002, @"写入前快照保存失败，已安全中止（未改动手机）。");
+        return NO;
+    }
+
+    [self reportProgress:2 total:4 title:@"③ 原地注入漫游 SA 与 SA on Wi-Fi"];
+    NSString *posixErr = nil;
+    SA_PrepareDirWritable(kCBRoot, nil, &posixErr);
+    BOOL ok = SA_PrepareDirWritable(kOverlayDir, nil, &posixErr);
+    NSString *failReason = ok ? nil : (posixErr ?: @"Overlay 目录解锁失败");
+    NSString *iconVal = SA_Preferred5GIndicator();
+    NSDictionary *fields = @{
+        @"Show5GSwitch": @YES,
+        @"Show5GStandaloneSwitch": @YES,
+        @"Enable5GStandaloneByDefault": @YES,
+        @"AllowSAOnWiFiAssociation": @YES,
+        @"SupportsVoNR": @YES,
+        @"ShowVoNRSwitch": @YES,
+        @"DataIndicatorOverrideForNRMmwave": iconVal,
+        @"DerPriFileName": npRel,
+        @"DerPriFileVersion": npVer
+    };
+
+    for (NSString *tp in targets) {
+        if (!ok) break;
+        NSUInteger origCnt = 0;
+        NSError *pe = nil;
+        if (![self patchOverlayFileInPlace:tp fields:fields expectedOrigCount:&origCnt error:&pe]) {
+            ok = NO;
+            failReason = pe.localizedDescription ?: [NSString stringWithFormat:@"原地补写 %@ 失败", tp.lastPathComponent];
+            break;
+        }
+        chmod(tp.fileSystemRepresentation, 0644);
+        chown(tp.fileSystemRepresentation, 501, 501);
+        [self log:@"  ✅ 已原地增强漫游 SA：%@（保留原卡 IMS/APN，键数 %lu）", tp.lastPathComponent, (unsigned long)origCnt];
+    }
+
+    if (ok) {
+        [self reportProgress:3 total:4 title:@"④ 锁定配置目录防回写"];
+        for (NSString *d in @[kOverlayDir, kBundleLinksDir, kCBLibDir, kPrefsLinkDir]) {
+            if (!SA_ExistsDir(d)) continue;
+            NSString *lw = nil;
+            SA_ApplyDirMode(d, 0555, YES, &lw);
+            struct stat stD;
+            if (SA_Lstat(d, &stD)) {
+                [self log:@"  锁定目录 %@：mode=%04o, uchg=%@%@", d.lastPathComponent, stD.st_mode & 07777, (stD.st_flags & UF_IMMUT) ? @"有" : @"无", lw.length ? [NSString stringWithFormat:@"（%@）", lw] : @""];
+            }
+        }
+    } else {
+        NSError *rbErr = nil;
+        [self restoreFromSnapshotDirUnlocked:snapDir error:&rbErr];
+    }
+
+    NSDictionary *sm = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:[snapDir stringByAppendingPathComponent:@"manifest.json"]] options:0 error:nil];
+    NSDictionary *rootRec = sm[@"dirs"][kCBRoot];
+    if ([rootRec[@"existed"] boolValue]) {
+        wq_grant(kCBRoot);
+        chflags(kCBRoot.fileSystemRepresentation, 0);
+        chmod(kCBRoot.fileSystemRepresentation, (mode_t)[rootRec[@"mode"] unsignedIntValue]);
+        chflags(kCBRoot.fileSystemRepresentation, (unsigned int)[rootRec[@"flags"] unsignedIntValue]);
+    }
+
+    if (ok) {
+        [self reportProgress:4 total:4 title:@"完成！请手动关机再开机"];
+        [self recordLastOperationSummary:@"港澳漫游 5G SA" slot:s carrierType:@"hkroam" ok:YES detail:[NSString stringWithFormat:@"更新 %lu 个 Overlay（NonPublic PRI %@ + SA on Wi-Fi）", (unsigned long)targets.count, npVer]];
+        [self log:@"🎉 卡 %@ 港澳漫游 5G SA 增强完成！请【手动关机等 10 秒再开机】。", s];
+        return YES;
+    }
+
+    [self recordLastOperationSummary:@"港澳漫游 5G SA" slot:s carrierType:@"hkroam" ok:NO detail:(failReason ?: @"写入失败")];
+    if (error) *error = SA_MakeError(failReason ?: @"港澳漫游 5G SA 写入失败，已尝试恢复。");
+    return NO;
+}
+
 - (BOOL)installLegacyOverlayOnlyForSlot:(NSString *)slot carrierType:(NSString *)type compat:(NSDictionary *)compat error:(NSError **)error {
     NSLock *opLockRef = _opLock;
     if (![opLockRef tryLock]) {
@@ -2119,7 +2377,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [self log:@"══ 开始老高通兼容模式：卡 %@（%@）· %@ ══", s, info[@"title"], compat[@"machine"] ?: @""];
     [self log:@"  策略：保留原生 PRI 与软链不动，不写入 X80 6.2.162 PRI 文件，仅原地补写 SA / VoNR / NRCA 开关。"];
 
-    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType]) {
         NSString *msg = @"未能确定当前运营商类型，请先在卡片右上角「更改」指定运营商。";
         [self log:@"❌ 兼容模式中止：%@", msg];
         [self recordLastOperationSummary:@"兼容模式开启" slot:s carrierType:cType ok:NO detail:msg];
@@ -2219,8 +2477,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             @"Enable5GStandaloneByDefault": @YES,
             @"ShowVoNRSwitch": @YES,
             @"SupportsVoNR": @YES,
-            @"DataIndicatorOverrideForNRMmwave": @"NRCA"
+            @"DataIndicatorOverrideForNRMmwave": SA_Preferred5GIndicator()
         } mutableCopy];
+        if (SA_SAOnWiFiEnabled()) fields[@"AllowSAOnWiFiAssociation"] = @YES;
         if (plmnManual && useMcc.length >= 5) {
             NSDictionary *cur = [NSDictionary dictionaryWithContentsOfFile:tp];
             if ([cur isKindOfClass:[NSDictionary class]]) {
@@ -2311,6 +2570,9 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
     }
     NSString *preType = [[self carrierInfoForSlot:[self normalizeSlot:slot] forcedType:type] objectForKey:@"type"];
+    if ([preType isEqualToString:@"hkroam"]) {
+        return [self installRoamingSAForSlot:[self normalizeSlot:slot] error:error];
+    }
     if (![preType isEqualToString:@"cbn"] && [@[@"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:preType]) {
         return [self installOtherCarrierForSlot:[self normalizeSlot:slot] carrierType:preType error:error];
     }
@@ -2327,7 +2589,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     [self reportProgress:0 total:5 title:@"① 检查当前配置与软链状态"];
     [self log:@"══ 开始安装 5G/5GA 配置（目标：卡 %@ · %@ %@） ══", s, info[@"title"], info[@"mccmnc"]];
 
-    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType]) {
         NSString *msg = @"未能确定当前运营商类型，请点卡片右上角「更改」指定运营商后再试。";
         [self log:@"❌ 安装中止：%@", msg];
         if (error) *error = SA_MakeError(msg);
@@ -2509,9 +2771,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 md[@"Enable5GStandaloneByDefault"] = @YES;
                 md[@"ShowVoNRSwitch"] = @YES;
                 md[@"SupportsVoNR"] = @YES;
-                if (![md[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)md[@"DataIndicatorOverrideForNRMmwave"] length]) {
-                    md[@"DataIndicatorOverrideForNRMmwave"] = @"NRCA";
-                }
+                md[@"DataIndicatorOverrideForNRMmwave"] = SA_Preferred5GIndicator();
+                if (SA_SAOnWiFiEnabled()) md[@"AllowSAOnWiFiAssociation"] = @YES;
                 NSData *xml = [NSPropertyListSerialization dataWithPropertyList:md format:NSPropertyListXMLFormat_v1_0 options:0 error:nil];
                 if (!xml || !SA_WriteInPlace(newPath, xml, &posixErr)) {
                     writeOK = NO;
@@ -2536,12 +2797,10 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                     @"Show5GStandaloneSwitch": @YES,
                     @"Enable5GStandaloneByDefault": @YES,
                     @"ShowVoNRSwitch": @YES,
-                    @"SupportsVoNR": @YES
+                    @"SupportsVoNR": @YES,
+                    @"DataIndicatorOverrideForNRMmwave": SA_Preferred5GIndicator()
                 } mutableCopy];
-                if ([curOv isKindOfClass:[NSDictionary class]] &&
-                    (![curOv[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)curOv[@"DataIndicatorOverrideForNRMmwave"] length])) {
-                    fieldsCBN[@"DataIndicatorOverrideForNRMmwave"] = @"NRCA";
-                }
+                if (SA_SAOnWiFiEnabled()) fieldsCBN[@"AllowSAOnWiFiAssociation"] = @YES;
                 NSUInteger origCnt = 0;
                 NSError *eIn = nil;
                 if (![self patchOverlayFileInPlace:tp fields:fieldsCBN expectedOrigCount:&origCnt error:&eIn]) {
@@ -3843,7 +4102,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 // 内置官方纯净底稿兜底还原：不依赖可能已被旧版污染的 original_baseline
 - (BOOL)restoreOfficialCleanFallbackForCarrierType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError **)error {
     NSString *cType = carrierType ?: @"";
-    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType]) {
         if (error) *error = SA_MakeError(@"未指定有效的运营商类型，已中止官方兜底恢复。");
         return NO;
     }
@@ -3861,7 +4120,7 @@ static NSString *SA_FormatBackupStamp(NSDate *date, BOOL forFilename) {
 // 二级强力重置：在官方纯净兜底基础上，清除本工具自建的 *5GA.bundle / CarrierLab.bundle 及失效/自建 prefs 软链
 - (BOOL)deepResetCarrierForType:(NSString *)carrierType slot:(nullable NSString *)slot error:(NSError **)error {
     NSString *cType = carrierType ?: @"";
-    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:cType]) {
+    if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType]) {
         if (error) *error = SA_MakeError(@"未指定有效的运营商类型，已中止强力重置。");
         return NO;
     }
@@ -4576,9 +4835,8 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
             finalDict[@"Enable5GStandaloneByDefault"] = @YES;
             finalDict[@"ShowVoNRSwitch"] = @YES;
             finalDict[@"SupportsVoNR"] = @YES;
-            if (![finalDict[@"DataIndicatorOverrideForNRMmwave"] isKindOfClass:[NSString class]] || ![(NSString *)finalDict[@"DataIndicatorOverrideForNRMmwave"] length]) {
-                finalDict[@"DataIndicatorOverrideForNRMmwave"] = @"NRCA";
-            }
+            finalDict[@"DataIndicatorOverrideForNRMmwave"] = SA_Preferred5GIndicator();
+            if (SA_SAOnWiFiEnabled()) finalDict[@"AllowSAOnWiFiAssociation"] = @YES;
 
             NSData *xml = [NSPropertyListSerialization dataWithPropertyList:finalDict format:NSPropertyListXMLFormat_v1_0 options:0 error:nil];
             if (!xml.length) { ok = NO; failReason = @"Overlay 字典序列化 XML 失败"; }
@@ -4807,11 +5065,12 @@ static BOOL SA_SafeSymlink(NSString *linkPath, NSString *targetPath, NSString **
         NSString *cpShown = cpAbs.length ? CBNRedactedOverlayName(cpAbs.lastPathComponent) : @"(无)";
         NSString *opShown = opAbs.length ? CBNRedactedOverlayName(opAbs.lastPathComponent) : @"(无)";
         BOOL apnOK = cpD ? CBNHasIMSAccessPoint(cpD[@"apns"]) : NO;
-        [sum appendFormat:@"卡%@：%@ | %@ | PRI=%@(%@) | 键=%lu | SA=%@/%@ VoNR=%@/%@ NRCA=%@ | IMS=%@%@\n",
+        [sum appendFormat:@"卡%@：%@ | %@ | PRI=%@(%@) | 键=%lu | SA=%@/%@ VoNR=%@/%@ WiFiSA=%@ NR=%@ | IMS=%@%@\n",
             s, autoT, cpShown,
             priV, priN, (unsigned long)cpD.count,
             cpD[@"Show5GStandaloneSwitch"] ?: @"-", cpD[@"Enable5GStandaloneByDefault"] ?: @"-",
             cpD[@"ShowVoNRSwitch"] ?: @"-", cpD[@"SupportsVoNR"] ?: @"-",
+            cpD[@"AllowSAOnWiFiAssociation"] ?: @"-",
             cpD[@"DataIndicatorOverrideForNRMmwave"] ?: @"-", dom,
             linkConflict ? @" | ⚠️主副软链不一致" : @""];
 

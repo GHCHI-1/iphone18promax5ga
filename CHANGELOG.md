@@ -2,6 +2,17 @@
 
 所有重要变更均记录于此。版本号遵循 `<CFBundleShortVersionString> (build <CFBundleVersion>)`。
 
+## [1.5.0] (build 22) - 2026-12-30
+
+整合 PR #8、PR #5 与 **`taotao5/CarrierSA`** 核心优点的里程碑版本（含未单独发版的 `1.4.8` 全部改动）：新增**港澳漫游 5G SA**（动态挂载系统 `NonPublicNetwork.bundle`）、**手动目录防回写锁开关**、**`SA on Wi-Fi` 试验开关**与 **5G 图标切换**，并在「港澳运营商」选择菜单内置优雅署名致谢。
+
+### 新增与优化（致谢 `taotao5/CarrierSA` / `campsv/CarrierSwitch`，GPL-3.0-or-later）
+- **港澳漫游 5G SA（`hkroam` · CMHK `45412` / CTM `455xx` 等）**：不打包额外 `.der.pri`，原地保留原卡 VoLTE / IMS / APN 并动态解析系统自带 `/System/Library/Carrier Bundles/iPhone/NonPublicNetwork.bundle/*.der.pri`（优先按板号匹配，缺失/不可读则安全报错中止），同步写入 `AllowSAOnWiFiAssociation = YES` 并提示漫游 VoNR 仅作 `SA on Wi-Fi` 前置开关。
+- **手动「目录防回写锁」开关（`0555+uchg` ⇄ `0755`）**：主页新增一键开关卡片（`directoryLockStatus` / `setCarrierDirectoriesLocked:error:`），切 eSIM 或进卡贴菜单前可直接解锁而不删除已写入配置，操作完一键锁回。
+- **`SA on Wi-Fi` 试验开关**：默认关闭（保护大陆 `460xx` 零回退），开启后重新点「开启 5G/5GA」即同步写入 `AllowSAOnWiFiAssociation = YES`；港澳漫游模式默认开启。
+- **可选 5G 图标偏好**：卡片「更改 → 5G 图标」支持 `5GA (NRCA)`、`5G+ (NRPlus)`、`5G UC (NRUC)`、`5G UW (NRUWB)`。
+- **「港澳运营商」优雅署名分组**：`更改` 菜单独立划出「港澳运营商」分组，以系统原生 `subtitle` 淡色副标题展示贡献者署名（`CUniq HK`：`PR #5 · chengbaojian6676-arch`；`港澳漫游 5G SA`：`taotao5/CarrierSA`），并同步更新 App 内声明页与 `NOTICE.txt`。
+
 ## [1.4.8] (build 21) - 2026-12-30
 
 择优合入社区 [PR #8](https://github.com/biglod/iphone18promax5ga/pull/8) 与 [PR #5](https://github.com/biglod/iphone18promax5ga/pull/5) 的核心改进并修复兼容性问题：消除旧残留文件误报、主页实时分开展示蜂窝制式、体检隐私脱敏、备份直存「文件」，并新增 **CUniq HK（`PLMN 45407`）** 实验支持。
