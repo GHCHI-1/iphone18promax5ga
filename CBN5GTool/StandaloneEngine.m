@@ -1685,6 +1685,7 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
         BOOL anyOvRead = NO;
         BOOL foundReady = NO;
+        BOOL priVerMissing = NO;
         BOOL legacyReady = NO;
         BOOL roamReady = NO;
         BOOL wifiSAOn = NO;
@@ -1726,14 +1727,16 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 NSString *r3 = [[kPrefsLinkDir stringByAppendingPathComponent:pn] stringByStandardizingPath] ?: @"";
                 if ([r1 isEqualToString:priAbs] || [r2 isEqualToString:priAbs] || [r3 isEqualToString:priAbs]) priMatch = YES;
             }
-            BOOL priVerOK = (!pv.length || [pv isEqualToString:expectedPriVer]);
+            BOOL priVerOK = (pv.length > 0 && [pv isEqualToString:expectedPriVer]);
             BOOL roamMatch = ([pn containsString:@"NonPublicNetwork.bundle/"] && [pn hasSuffix:@".der.pri"] && sw && def && vonrSw && vonrSup);
             BOOL legacySwitchesReady = (isLegacyMode && sw && def && nrca && vonrSw && vonrSup);
             if ((priMatch && priVerOK) || roamMatch || legacySwitchesReady) {
                 foundReady = YES;
+                priVerMissing = NO;
                 roamReady = (!(priMatch && priVerOK) && roamMatch);
                 legacyReady = (!(priMatch && priVerOK) && !roamMatch && legacySwitchesReady);
-                priVer = pv.length ? pv : (legacyReady ? @"原生PRI" : (roamReady ? kNonPublicDefaultVer : expectedPriVer));
+                // 仅返回实际读到的 PRI 版本，绝不拿预期值冒充实读值
+                priVer = pv.length ? pv : (legacyReady ? @"原生PRI(未声明版本)" : @"未声明");
                 priName = pn.length ? pn : @"原生PRI";
                 matchedFile = p.lastPathComponent;
                 saOn = sa;
@@ -1747,8 +1750,23 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
                 carrierDomain = curDom;
                 effOvPath = p;
                 break;
+            } else if (priMatch && !pv.length) {
+                priVerMissing = YES;
+                priVer = @"未声明";
+                priName = pn;
+                matchedFile = p.lastPathComponent;
+                saOn = sa;
+                saSwitchOn = sw;
+                saDefaultOn = def;
+                nrcaOn = nrca;
+                vonrOn = vonrSw;
+                wifiSAOn = curWifiSA;
+                nrIndicator = curInd;
+                imsApnOK = curApnOK;
+                carrierDomain = curDom;
+                effOvPath = p;
             } else if (effOvPath.length == 0 || [p isEqualToString:effOvPath]) {
-                priVer = pv.length ? pv : @"系统默认PRI(未单独声明)";
+                priVer = pv.length ? pv : @"未声明";
                 priName = pn.length ? pn : @"系统默认 PRI";
                 saOn = sa;
                 saSwitchOn = sw;
@@ -1776,7 +1794,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
             } else {
                 summary = [NSString stringWithFormat:@"%@ 5G/5GA 配置已开启（卡 %@）", info[@"title"], s];
             }
-            if (!priVer.length) priVer = expectedPriVer;
+        } else if (ovReadable && priVerMissing) {
+            summary = [NSString stringWithFormat:@"%@ 检测到工具配置（卡 %@ · PRI 版本未声明，请核对）", info[@"title"], s];
         } else if (ovReadable) {
             summary = [NSString stringWithFormat:@"%@ 当前为系统原生配置（卡 %@）", info[@"title"], s];
         } else {
@@ -1789,13 +1808,13 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         NSString *ovVer = ident[@"version"] ?: SA_ExtractOverlayVersion(effOvPath.lastPathComponent);
         NSString *redactedEff = CBNRedactedOverlayName(effOvPath.lastPathComponent);
         NSMutableString *rep = [NSMutableString string];
-        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  SA on Wi-Fi（AllowSAOnWiFiAssociation）：%@\n  5G 图标（DataIndicatorOverrideForNRMmwave）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
+        [rep appendFormat:@"══ 状态体检报告 ══\n卡槽：卡 %@\n运营商：%@（主用码 %@，SIM 上报 %@）\nOverlay 是否成功读取：%@\n是否已开启本工具配置：%@\n生效文件：%@（版本 %@）\n  主/副软链一致：%@\n  PRI 版本：%@（预期 %@）\n  PRI 路径：%@\n  独立 5G 开关（Show5GStandaloneSwitch）：%@\n  SA 默认开启（Enable5GStandaloneByDefault）：%@\n  SA on Wi-Fi（AllowSAOnWiFiAssociation）：%@\n  5G 图标（DataIndicatorOverrideForNRMmwave）：%@\n  VoNR 开关：%@\n  IMS APN：%@\n  IMS CarrierDomain：%@\n软链存在数（仅供参考）：%ld/4\n防回写目录锁：%ld/4\n",
             s, info[@"title"], info[@"mccmnc"], [(NSString *)info[@"simMCCMNC"] length] ? info[@"simMCCMNC"] : @"未读到",
             ovReadable ? @"是" : @"否（沙盒权限未开，非判定未开启）",
-            configLooksReady ? @"是" : (linkConflict ? @"否（主/副软链冲突）" : (ovReadable ? @"否" : @"未知(未读到)")),
+            configLooksReady ? @"是" : (linkConflict ? @"否（主/副软链冲突）" : (priVerMissing ? @"待核对（PRI 版本未声明）" : (ovReadable ? @"否" : @"未知(未读到)"))),
             redactedEff, ovVer.length ? ovVer : @"未知",
             linkConflict ? @"否（carrier 与 operator 指向不同文件）" : @"是",
-            priVer, priName,
+            priVer, expectedPriVer, priName,
             saSwitchOn ? @"开" : @"关/隐藏", saDefaultOn ? @"开" : @"关",
             wifiSAOn ? @"开" : @"关", nrIndicator.length ? nrIndicator : @"无", vonrOn ? @"开" : @"关/未开",
             ovReadable ? (imsApnOK ? @"有" : @"未在 Overlay 中声明") : @"未知",
@@ -1808,6 +1827,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 
         return @{
             @"ok": @(configLooksReady),
+            @"pri_version_missing": @(priVerMissing),
+            @"expected_pri_version": expectedPriVer,
             @"legacy_compat": @(legacyReady),
             @"roam_sa": @(roamReady),
             @"sa_on_wifi": @(wifiSAOn),

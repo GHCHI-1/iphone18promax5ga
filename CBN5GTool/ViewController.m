@@ -604,12 +604,13 @@
     BOOL legacyReady = [st[@"legacy_compat"] boolValue];
     BOOL roamReady = [st[@"roam_sa"] boolValue];
     BOOL linkConflict = [st[@"link_conflict"] boolValue];
+    BOOL priVerMissing = [st[@"pri_version_missing"] boolValue];
     BOOL ovRead = [st[@"ov_readable"] boolValue];
     NSString *newStatusText = ready
         ? (roamReady ? @"漫游 5G SA 已开启" : (legacyReady ? @"兼容模式已开启" : @"已开启 5G/5GA"))
-        : (linkConflict ? @"主/副软链不一致" : (!ovRead ? @"读取中（点此刷新）" : @"未开启"));
-    UIColor *newColor = ready ? CBNGreen() : ((linkConflict || !ovRead) ? [UIColor systemOrangeColor] : CBNSub());
-    NSString *newIcon = ready ? @"checkmark.circle.fill" : (linkConflict ? @"exclamationmark.triangle.fill" : (!ovRead ? @"arrow.clockwise" : @"circle"));
+        : (linkConflict ? @"主/副软链不一致" : (priVerMissing ? @"检测到配置（PRI 未声明）" : (!ovRead ? @"读取中（点此刷新）" : @"未开启")));
+    UIColor *newColor = ready ? CBNGreen() : ((linkConflict || priVerMissing || !ovRead) ? [UIColor systemOrangeColor] : CBNSub());
+    NSString *newIcon = ready ? @"checkmark.circle.fill" : (linkConflict ? @"exclamationmark.triangle.fill" : (priVerMissing ? @"exclamationmark.circle" : (!ovRead ? @"arrow.clockwise" : @"circle")));
 
     BOOL changed = ![b.titleLabel.text isEqualToString:title] || ![b.statusLabel.text isEqualToString:newStatusText];
     UIImageSymbolConfiguration *stIc = [UIImageSymbolConfiguration configurationWithPointSize:14 weight:UIFontWeightSemibold];
@@ -896,6 +897,7 @@
     }
     NSString *otherSlot = [slot isEqualToString:@"1"] ? @"2" : @"1";
     NSString *otherType = [eng normalizeCarrierType:[self manualTypeForSlot:otherSlot] forSlot:otherSlot];
+    BOOL sameCarrier = (![cType isEqualToString:@"unknown"] && [cType isEqualToString:otherType]);
     NSString *pref1 = [NSUserDefaults.standardUserDefaults stringForKey:[@"plmn_pref_" stringByAppendingString:slot]];
     NSString *pref2 = [NSUserDefaults.standardUserDefaults stringForKey:[@"plmn_pref_" stringByAppendingString:otherSlot]];
     NSString *prefWarn = CBNPreferenceConflict(cType, otherType, pref1, pref2);
@@ -910,10 +912,12 @@
             : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]);
     NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
     NSString *baseMsg = isRoam
-        ? @"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等 10 秒再开机】。"
+        ? [NSString stringWithFormat:@"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等 10 秒再开机】。", sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
         : (isLegacy
-            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason]
-            : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。");
+            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
+            : (sameCarrier
+                ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机再开机】生效。"
+                : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。"));
     NSString *alertMsg = prefWarn.length ? [NSString stringWithFormat:@"⚠️ %@\n\n%@", prefWarn, baseMsg] : baseMsg;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg

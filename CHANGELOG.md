@@ -12,6 +12,7 @@
 - **`SA on Wi-Fi` 试验开关**：默认关闭（保护大陆 `460xx` 零回退），开启后重新点「开启 5G/5GA」即同步写入 `AllowSAOnWiFiAssociation = YES`；港澳漫游模式默认开启。
 - **可选 5G 图标偏好**：卡片「更改 → 5G 图标」支持 `5GA (NRCA)`、`5G+ (NRPlus)`、`5G UC (NRUC)`、`5G UW (NRUWB)`。
 - **「港澳运营商」优雅署名分组**：`更改` 菜单独立划出「港澳运营商」分组，以系统原生 `subtitle` 淡色副标题展示贡献者署名（`CUniq HK`：`PR #5 · chengbaojian6676-arch`；`港澳漫游 5G SA`：`taotao5/CarrierSA`），并同步更新 App 内声明页与 `NOTICE.txt`。
+- **修复 Issue #9 / #10（全量源码复查）**：`statusWithSlot:` 不再把缺失的 `DerPriFileVersion` 伪装成预期值 `6.2.162` 或误显「已开启 5G/5GA」，改为如实返回「未声明」并独立展示「检测到配置（PRI 未声明）」及 `expected_pri_version`；同网双卡点击开启时（无论 PLMN 偏好是否一致）统一去掉矛盾的「不改动另一张卡」表述。
 
 ## [1.4.8] (build 21) - 2026-12-30
 
