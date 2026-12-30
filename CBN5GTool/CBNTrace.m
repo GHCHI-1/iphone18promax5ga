@@ -37,22 +37,24 @@ static const int kCBNSigs[6] = {SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE, SIGTRA
 static struct sigaction g_prevSigActions[6];
 static NSUncaughtExceptionHandler *g_prevExcHandler = NULL;
 
-static void cbn_write_all(int fd, const char *buf, size_t len) {
-    if (fd < 0 || !buf) return;
+static BOOL cbn_write_all(int fd, const char *buf, size_t len) {
+    if (fd < 0 || !buf) return NO;
     while (len > 0) {
         ssize_t w = write(fd, buf, len);
         if (w < 0) {
             if (errno == EINTR) continue;
-            break;
+            return NO;
         }
+        if (w == 0) return NO;
         buf += w;
         len -= (size_t)w;
     }
+    return YES;
 }
 
-static void cbn_write_cstr(int fd, const char *s) {
-    if (!s) return;
-    cbn_write_all(fd, s, strlen(s));
+static BOOL cbn_write_cstr(int fd, const char *s) {
+    if (!s) return YES;
+    return cbn_write_all(fd, s, strlen(s));
 }
 
 // 纯 async-signal-safe 整数与十六进制指针格式化
@@ -112,16 +114,21 @@ static void cbn_trim_file_if_needed(const char *path, unsigned long long maxByte
     else start = 0;
     size_t utfLim = start + 4;
     while (start < got && start < utfLim && (((unsigned char)buf[start]) & 0xC0) == 0x80) start++;
-    // 原子临时文件替换，避免 O_TRUNC 中途崩溃丢日志
+    // 原子临时文件替换：确认全部写入并落盘后才 rename，避免 ENOSPC/I/O 错误覆盖原日志
     char tmpPath[1040];
     int tn = snprintf(tmpPath, sizeof(tmpPath), "%s.trim", path);
     if (tn > 0 && tn < (int)sizeof(tmpPath)) {
         int wfd = open(tmpPath, O_WRONLY | O_CREAT | O_TRUNC, 0644);
         if (wfd >= 0) {
-            cbn_write_cstr(wfd, "--- (boot_trace 超上限，已保留末尾) ---\n");
-            cbn_write_all(wfd, buf + start, got - start);
-            close(wfd);
-            rename(tmpPath, path);
+            BOOL okW = cbn_write_cstr(wfd, "--- (日志超上限，已保留末尾) ---\n")
+                    && cbn_write_all(wfd, buf + start, got - start)
+                    && (fsync(wfd) == 0);
+            int cRet = close(wfd);
+            if (okW && cRet == 0) {
+                rename(tmpPath, path);
+            } else {
+                unlink(tmpPath);
+            }
         }
     }
     free(buf);
@@ -131,9 +138,10 @@ static char g_bootPath[1024];
 static char g_prevBootPath[1024];
 static char g_sigPath[1024];
 static char g_excPath[1024];
-// 双缓冲 + 原子索引：信号处理器读取零撕裂
+// 双缓冲 + 原子索引：配合 g_traceLogMutex 串行写，信号处理器只读零加锁零撕裂
 static char g_lastStepBuf[2][512] = {"init", "init"};
 static _Atomic int g_lastStepIdx = 0;
+static _Atomic int g_inSigHandler = 0;
 static stack_t g_sigStack;
 
 static void cbn_set_step(const char *s) {
@@ -154,10 +162,10 @@ void CBNTraceLog(NSString *fmt, ...) {
     NSString *msg = [[NSString alloc] initWithFormat:fmt arguments:args];
     va_end(args);
     const char *cstr = [msg UTF8String] ?: "";
-    cbn_set_step(cstr);
     NSLog(@"[CBNTrace] %@", msg);
 
     pthread_mutex_lock(&g_traceLogMutex);
+    cbn_set_step(cstr);
     cbn_trim_file_if_needed(g_bootPath, kCBNBootTraceMaxBytes, kCBNBootTraceKeepBytes);
     int fd = open(g_bootPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
     if (fd >= 0) {
@@ -185,6 +193,11 @@ static void cbn_write_crash_record(int fd, int sig, const void *addr, const char
 }
 
 static void cbn_signal_handler(int sig, siginfo_t *info, void *ctx) {
+    if (atomic_exchange_explicit(&g_inSigHandler, 1, memory_order_acq_rel) != 0) {
+        signal(sig, SIG_DFL);
+        raise(sig);
+        return;
+    }
     int idx = atomic_load_explicit(&g_lastStepIdx, memory_order_acquire) & 1;
     const char *step = g_lastStepBuf[idx];
     const void *addr = info ? info->si_addr : NULL;
@@ -198,17 +211,17 @@ static void cbn_signal_handler(int sig, siginfo_t *info, void *ctx) {
         cbn_write_crash_record(bfd, sig, addr, step);
         close(bfd);
     }
-    // 链式调用旧处理器；否则恢复默认处理后重新触发，保证生成标准 .ips 崩溃报告
+    // 链式调用旧处理器；若返回仍未终止进程，恢复默认处理并重新触发
     for (int i = 0; i < 6; i++) {
         if (kCBNSigs[i] == sig) {
             struct sigaction *prev = &g_prevSigActions[i];
             if ((prev->sa_flags & SA_SIGINFO) && prev->sa_sigaction && prev->sa_sigaction != cbn_signal_handler) {
                 prev->sa_sigaction(sig, info, ctx);
-                return;
+                break;
             }
             if (!(prev->sa_flags & SA_SIGINFO) && prev->sa_handler && prev->sa_handler != SIG_DFL && prev->sa_handler != SIG_IGN) {
                 prev->sa_handler(sig);
-                return;
+                break;
             }
             break;
         }
@@ -272,11 +285,18 @@ static NSString *cbn_read_tail_utf8(NSString *path, unsigned long long maxBytes)
         NSString *s = [[NSString alloc] initWithData:allData encoding:NSUTF8StringEncoding];
         return s ?: [[NSString alloc] initWithData:allData encoding:NSISOLatin1StringEncoding];
     }
-    NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
-    if (!fh) return nil;
-    [fh seekToFileOffset:(fsz - maxBytes)];
-    NSData *tail = [fh readDataToEndOfFile];
-    [fh closeFile];
+    NSData *tail = nil;
+    NSFileHandle *fh = nil;
+    @try {
+        fh = [NSFileHandle fileHandleForReadingAtPath:path];
+        if (!fh) return nil;
+        [fh seekToFileOffset:(fsz - maxBytes)];
+        tail = [fh readDataToEndOfFile];
+    } @catch (__unused NSException *ex) {
+        tail = nil;
+    } @finally {
+        @try { [fh closeFile]; } @catch (__unused NSException *ce) {}
+    }
     if (!tail.length) return nil;
     NSUInteger start = 0;
     const uint8_t *bytes = tail.bytes;
@@ -296,7 +316,7 @@ NSString *CBNExportDiagnostics(void) {
     NSMutableString *all = [NSMutableString string];
     NSString *ver = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"?";
     NSString *bld = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] ?: @"?";
-    [all appendFormat:@"运营商5GA助手 完整诊断包\n时间：%@\n系统：iOS %@\nApp版本：%@ (build %@)\n\n",
+    [all appendFormat:@"运营商5GA助手 完整诊断包\n时间：%@\n系统：iOS %@\nApp 版本：%@ (build %@)\n\n",
         [NSDate date], UIDevice.currentDevice.systemVersion, ver, bld];
     NSArray<NSDictionary *> *sections = @[
         @{@"name": @"diag_summary_latest.txt", @"cap": @(64 * 1024)},
@@ -315,8 +335,13 @@ NSString *CBNExportDiagnostics(void) {
         NSString *s = nil;
         if ([n isEqualToString:@"boot_trace.log"] || [n isEqualToString:@"boot_trace_prev.log"]) {
             pthread_mutex_lock(&g_traceLogMutex);
-            s = cbn_read_tail_utf8(p, cap);
-            pthread_mutex_unlock(&g_traceLogMutex);
+            @try {
+                s = cbn_read_tail_utf8(p, cap);
+            } @catch (__unused NSException *ex) {
+                s = nil;
+            } @finally {
+                pthread_mutex_unlock(&g_traceLogMutex);
+            }
         } else {
             s = cbn_read_tail_utf8(p, cap);
         }

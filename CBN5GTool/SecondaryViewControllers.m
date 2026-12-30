@@ -174,9 +174,9 @@
                     @"sub": @"关机重启、蜂窝选项与基站覆盖",
                     @"icon": @"antenna.radiowaves.left.and.right",
                     @"color": CBNBlue(),
-                    @"actionTitle": @"打开本 App 系统设置",
-                    @"actionKind": @"settings",
-                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）→ 选「启用 5G」或「自动 5G」，等 1～2 分钟注册。\n\n## 3. 分开看「配置状态」与「蜂窝制式」\n主页上方「当前蜂窝制式」显示的是 iOS 系统实时报告的制式（4G LTE / 5G NSA / 5G NR），不代表物理卡槽序号；即使写入完成或显示 5G NR，是否显示 5GA 仍取决于当地基站是否开通 3CC / 5G-A（如 n41 / n79 多载波聚合）。"
+                    @"actionTitle": @"前往运行日志排查",
+                    @"actionKind": @"logs",
+                    @"body": @"# 刷完没生效 / 掉 4G / 无 5GA\n\n## 1. 必须手动关机再开机\n长按电源键 + 音量键滑动关机，等屏幕全黑约 10 秒再开机。只开关飞行模式不会重读 PRI。\n\n## 2. 检查蜂窝选项\n请从主屏幕手动打开「设置 → 蜂窝网络 → 对应 SIM → 蜂窝数据选项（语音与数据）」，选「启用 5G」或「自动 5G」，等待 1～2 分钟注册网络。\n\n## 3. 分开看「配置状态」与「蜂窝制式」\n主页上方「当前蜂窝制式」显示的是 iOS 系统实时报告的制式（4G LTE / 5G NSA / 5G NR），不代表物理卡槽序号；即使写入完成或显示 5G NR，是否显示 5GA 仍取决于当地基站是否开通 3CC / 5G-A（如 n41 / n79 多载波聚合）。"
                 },
                 @{
                     @"id": @"no_service",
@@ -184,9 +184,9 @@
                     @"sub": @"开关号码、卡贴重启或恢复本卡",
                     @"icon": @"exclamationmark.triangle.fill",
                     @"color": [UIColor systemOrangeColor],
-                    @"actionTitle": @"打开本 App 系统设置",
-                    @"actionKind": @"settings",
-                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：设置 → 蜂窝网络 → 对应号码 → 关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复配置」，关机等 10 秒再开机。"
+                    @"actionTitle": @"前往运行日志排查",
+                    @"actionKind": @"logs",
+                    @"body": @"# 某张卡突然「无服务」\n\n## 排查顺序\n• 第一步：请从主屏幕手动打开「设置 → 蜂窝网络 → 对应号码」，关闭再打开「启用此号码」。\n• 第二步：进入「SIM 卡应用程序（卡贴菜单）」点一次「重启 SIM 卡」，等待 10～20 秒。\n• 第三步：仍无服务，回本 App 主页点对应卡片「恢复配置」，关机等屏幕全黑约 10 秒再开机，等待 1～2 分钟注册网络。"
                 },
                 @{
                     @"id": @"no_call",
@@ -196,7 +196,7 @@
                     @"color": [UIColor systemRedColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认请先用「自动」模式重新写入并关机重启（已移除移动/联通硬编码 CarrierDomain）。\n• 仍打不了：点卡片右上角「更改」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
+                    @"body": @"# 能上网但打不了电话\n\n## 原因\n上网与通话走不同通道，通话需要注册 IMS 语音网，归属域与号码 PLMN 绑定。\n\n## 解决办法\n• 默认自动适配号码归属域（请先保持「自动」模式重新写入并关机等屏幕全黑约 10 秒再开机）。\n• 仍打不了：点卡片右上角「更改」→「PLMN 归属域」，选对应号段（联通 46001/46009，移动 46000/46002/46004/46007/46008，电信 46011/46003/46005），重刷并关机重启测试。\n• 同时确认号码已开通 VoLTE 高清通话业务。"
                 },
                 @{
                     @"id": @"dual_sim",
@@ -221,7 +221,7 @@
                     @"color": CBNGreen(),
                     @"actionTitle": @"一键运行 34 项素材自检",
                     @"actionKind": @"verify_assets",
-                    @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示 unicom_pri.der.pri 等哈希校验失败\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
+                    @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示素材校验失败或哈希不一致\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
                 },
                 @{
                     @"id": @"sticker",
@@ -246,7 +246,7 @@
                     @"color": CBNBlue(),
                     @"actionTitle": @"前往运行日志生成摘要",
                     @"actionKind": @"logs",
-                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入官方 6.2.162 PRI + 完整官方 74.0.2 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
+                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161）及各版本官方 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
                 },
                 @{
                     @"id": @"backup",
@@ -266,7 +266,7 @@
                     @"color": [UIColor systemPurpleColor],
                     @"actionTitle": @"前往运行日志（摘要）",
                     @"actionKind": @"logs",
-                    @"body": @"# 怎么导出日志与一屏摘要\n\n## 无需数据线（推荐）\n• 点主页右上角「日志」→ 点上方「体检」，自动生成 15～22 行「摘要」（含机型、模式、双卡 PRI / SA / VoNR / CarrierDomain、锁状态与素材自检）。\n• 发微信 / 酷安直接点「复制」即可不截断。\n• 需要完整日志时，点右上角分享 →「导出完整诊断包（推荐）」。\n\n## 数据线 USB 通道\n连接电脑并保持 App 在前台亮屏，可读取 Documents/engine_log.txt 与 deep_diag_latest.txt。"
+                    @"body": @"# 怎么导出日志与一屏摘要\n\n## 无需数据线（推荐）\n• 点主页右上角「日志」→ 点上方「运行体检」，自动生成 15～22 行「摘要」（含机型、模式、双卡 PRI / SA / VoNR / CarrierDomain、锁状态与素材自检）。\n• 发微信 / 酷安直接点「复制」即可不截断。\n• 需要完整日志时，点右上角分享 →「导出完整诊断包（推荐）」。\n\n## 数据线 USB 调试通道（默认关闭）\n可在「运行日志」页手动开启「USB 调试通道」（开启前需确认）。开启并保持 App 前台亮屏时，可通过「文件」或数据线读取日志及投递 task.json 指令。"
                 }
             ]
         }
@@ -595,6 +595,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     BOOL _loading;
     BOOL _pendingReload;
     BOOL _pendingForce;
+    BOOL _switchedTab;
+    UIButton *_diagBtn;
+    UIButton *_checkBtn;
+    UISwitch *_usbSwitch;
     SA_AmbientBackdropView *_backdrop;
 }
 
@@ -619,7 +623,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     topWrap.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:topWrap];
 
-    _seg = [[UISegmentedControl alloc] initWithItems:@[@"摘要", @"体检", @"执行", @"启动", @"异常"]];
+    _seg = [[UISegmentedControl alloc] initWithItems:@[@"摘要", @"报告", @"执行", @"启动", @"异常"]];
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
     BOOL hasSummary = docs && [NSFileManager.defaultManager fileExistsAtPath:[docs stringByAppendingPathComponent:@"diag_summary_latest.txt"]];
     _seg.selectedSegmentIndex = hasSummary ? 0 : 2;
@@ -638,21 +642,48 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     [bCopy.heightAnchor constraintEqualToConstant:38].active = YES;
     [bCopy addTarget:self action:@selector(onCopy) forControlEvents:UIControlEventTouchUpInside];
 
-    UIButton *bDiag = MKCfgBtn(@"体检", nil, NO, CBNBlue(), CBNBlue(), 14);
+    UIButton *bDiag = MKCfgBtn(@"运行体检", nil, NO, CBNBlue(), CBNBlue(), 13);
     [bDiag.heightAnchor constraintEqualToConstant:38].active = YES;
     [bDiag addTarget:self action:@selector(onRunDeepDiag) forControlEvents:UIControlEventTouchUpInside];
+    _diagBtn = bDiag;
 
     UIButton *bCheck = MKCfgBtn(@"自检", nil, NO, CBNBlue(), CBNBlue(), 14);
     [bCheck.heightAnchor constraintEqualToConstant:38].active = YES;
     [bCheck addTarget:self action:@selector(onVerifyAssets) forControlEvents:UIControlEventTouchUpInside];
+    _checkBtn = bCheck;
 
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[bRefresh, bCopy, bDiag, bCheck]];
     row.axis = UILayoutConstraintAxisHorizontal;
     row.distribution = UIStackViewDistributionFillEqually;
-    row.spacing = 10;
+    row.spacing = 8;
     row.translatesAutoresizingMaskIntoConstraints = NO;
 
-    for (UIView *v in @[_seg, _metaLabel, row]) [topWrap addSubview:v];
+    SA_GlassCard *usbCard = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
+    usbCard.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *usbTitle = MKLabel(@"USB 调试通道（task.json）", 13, UIFontWeightSemibold, CBNInk());
+    UILabel *usbSub = MKLabel(@"默认关闭 · 开启后允许数据线写入指令", 11, UIFontWeightRegular, CBNSub());
+    UIStackView *usbText = [[UIStackView alloc] initWithArrangedSubviews:@[usbTitle, usbSub]];
+    usbText.axis = UILayoutConstraintAxisVertical;
+    usbText.spacing = 1;
+    usbText.translatesAutoresizingMaskIntoConstraints = NO;
+    _usbSwitch = [[UISwitch alloc] init];
+    _usbSwitch.onTintColor = CBNBlue();
+    _usbSwitch.on = [NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"];
+    _usbSwitch.accessibilityLabel = @"USB 调试通道";
+    [_usbSwitch addTarget:self action:@selector(onToggleUsbSwitch:) forControlEvents:UIControlEventValueChanged];
+    _usbSwitch.translatesAutoresizingMaskIntoConstraints = NO;
+    [usbCard.contentView addSubview:usbText];
+    [usbCard.contentView addSubview:_usbSwitch];
+    [NSLayoutConstraint activateConstraints:@[
+        [usbText.leadingAnchor constraintEqualToAnchor:usbCard.contentView.leadingAnchor constant:12],
+        [usbText.topAnchor constraintEqualToAnchor:usbCard.contentView.topAnchor constant:8],
+        [usbText.bottomAnchor constraintEqualToAnchor:usbCard.contentView.bottomAnchor constant:-8],
+        [usbText.trailingAnchor constraintLessThanOrEqualToAnchor:_usbSwitch.leadingAnchor constant:-10],
+        [_usbSwitch.trailingAnchor constraintEqualToAnchor:usbCard.contentView.trailingAnchor constant:-12],
+        [_usbSwitch.centerYAnchor constraintEqualToAnchor:usbCard.contentView.centerYAnchor]
+    ]];
+
+    for (UIView *v in @[_seg, _metaLabel, row, usbCard]) [topWrap addSubview:v];
     [NSLayoutConstraint activateConstraints:@[
         [topWrap.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
         [topWrap.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
@@ -666,7 +697,10 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         [row.topAnchor constraintEqualToAnchor:_metaLabel.bottomAnchor constant:8],
         [row.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
         [row.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
-        [row.bottomAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:-10]
+        [usbCard.topAnchor constraintEqualToAnchor:row.bottomAnchor constant:8],
+        [usbCard.leadingAnchor constraintEqualToAnchor:topWrap.leadingAnchor constant:16],
+        [usbCard.trailingAnchor constraintEqualToAnchor:topWrap.trailingAnchor constant:-16],
+        [usbCard.bottomAnchor constraintEqualToAnchor:topWrap.bottomAnchor constant:-8]
     ]];
 
     SA_GlassCard *logCard = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:NO];
@@ -720,8 +754,31 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)dealloc { [_timer invalidate]; }
 
 - (void)onSegChanged {
+    _switchedTab = YES;
     _lastLoadedKey = nil;
     [self reloadCurrentLogForce:YES];
+}
+
+- (void)onToggleUsbSwitch:(UISwitch *)sender {
+    if (!sender.isOn) {
+        [NSUserDefaults.standardUserDefaults setBool:NO forKey:@"usb_automation_enabled"];
+        [[StandaloneEngine sharedEngine] pauseUsbPolling];
+        return;
+    }
+    [sender setOn:NO animated:NO];
+    __weak typeof(self) ws = self;
+    UIAlertController *a = [UIAlertController alertControllerWithTitle:@"开启 USB 调试通道？"
+                                                              message:@"开启后，任何可访问「文件」或数据线共享目录（Documents）的工具向 task.json 写入指令时，本 App 在前台会自动执行诊断、开启或恢复等操作。\n\n仅建议调试时临时开启，用完请及时关闭。"
+                                                       preferredStyle:UIAlertControllerStyleAlert];
+    [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"确认开启" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+        LogsViewController *s = ws;
+        if (!s) return;
+        [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"usb_automation_enabled"];
+        [s->_usbSwitch setOn:YES animated:YES];
+        [[StandaloneEngine sharedEngine] resumeUsbPolling];
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
 }
 
 - (void)onRefreshBtn:(id)sender {
@@ -793,12 +850,17 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             s->_pendingReload = NO;
             s->_pendingForce = NO;
             if (s->_seg.selectedSegmentIndex == idx) {
+                BOOL scrollTop = s->_switchedTab;
                 BOOL wasEmpty = (s->_lastLoadedKey == nil);
-                BOOL atBottom = (s->_tv.contentOffset.y + s->_tv.bounds.size.height >= s->_tv.contentSize.height - 80) || wasEmpty;
+                BOOL tailTab = (idx == 2 || idx == 3);
+                BOOL atBottom = !scrollTop && tailTab && ((s->_tv.contentOffset.y + s->_tv.bounds.size.height >= s->_tv.contentSize.height - 80) || wasEmpty);
+                s->_switchedTab = NO;
                 s->_lastLoadedKey = curKey;
                 s->_metaLabel.text = meta;
                 s->_tv.attributedText = attr;
-                if (atBottom && s->_tv.contentSize.height > s->_tv.bounds.size.height) {
+                if (scrollTop) {
+                    [s->_tv setContentOffset:CGPointZero animated:NO];
+                } else if (atBottom && s->_tv.contentSize.height > s->_tv.bounds.size.height) {
                     [s->_tv setContentOffset:CGPointMake(0, s->_tv.contentSize.height - s->_tv.bounds.size.height) animated:NO];
                 }
             }
@@ -854,6 +916,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onRunDeepDiag {
     if (_busyDiag) return;
     _busyDiag = YES;
+    _diagBtn.enabled = NO;
+    _checkBtn.enabled = NO;
     _metaLabel.text = @"正在后台生成一屏摘要与体检报告…";
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -862,6 +926,9 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             LogsViewController *s = ws;
             if (!s) return;
             s->_busyDiag = NO;
+            s->_diagBtn.enabled = YES;
+            s->_checkBtn.enabled = YES;
+            s->_switchedTab = YES;
             s->_seg.selectedSegmentIndex = 0;
             s->_lastLoadedKey = nil;
             [s reloadCurrentLogForce:YES];
@@ -870,12 +937,19 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 }
 
 - (void)onVerifyAssets {
+    if (_busyDiag) return;
+    _busyDiag = YES;
+    _diagBtn.enabled = NO;
+    _checkBtn.enabled = NO;
     __weak typeof(self) ws = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSDictionary *res = [[StandaloneEngine sharedEngine] verifyBundledAssets];
         dispatch_async(dispatch_get_main_queue(), ^{
             LogsViewController *s = ws;
             if (!s) return;
+            s->_busyDiag = NO;
+            s->_diagBtn.enabled = YES;
+            s->_checkBtn.enabled = YES;
             UIAlertController *a = [UIAlertController alertControllerWithTitle:([res[@"ok"] boolValue] ? @"内置素材完整" : @"检测到素材异常")
                                                                       message:(res[@"summary"] ?: @"无结果")
                                                                preferredStyle:UIAlertControllerStyleAlert];
@@ -1073,7 +1147,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             [s reloadBackups];
             if (created) {
                 [s showSimpleAlert:@"安全备份成功 ✅"
-                               msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过 SHA-256 完整性校验，保存在 Documents/SafeBackups。",
+                               msg:[NSString stringWithFormat:@"备注：%@\n软链：%@ 条 · Overlay：%@ 个 · 素材：%@ 个\n已通过 SHA-256 完整性校验，保存在「文件」App → 我的 iPhone → 5GA 助手 → SafeBackups。",
                                     created[@"title"] ?: @"手动备份", created[@"linkCount"] ?: @0, created[@"overlayCount"] ?: @0, created[@"extraFileCount"] ?: @0]];
             } else {
                 [s showSimpleAlert:(cancelled ? @"已取消" : @"备份未完成") msg:(err.localizedDescription ?: @"未知错误")];

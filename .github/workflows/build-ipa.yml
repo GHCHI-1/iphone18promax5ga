@@ -29,6 +29,7 @@ on:
       - "LICENSE"
       - "NOTICE.txt"
       - "STATEMENT.md"
+      - "build_standalone.sh"
       - ".github/workflows/build-ipa.yml"
 
 permissions:

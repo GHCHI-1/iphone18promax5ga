@@ -90,13 +90,24 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
         StandaloneEngine *s = ws;
         if (!s || s.usbPaused || s.usbTaskRunning) return;
         s.usbTaskRunning = YES;
+        NSString *docsPath = nil;
+        NSMutableDictionary *res = nil;
+        BOOL shouldNotify = NO;
         @try {
             NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
             if (!docs.length) return;
+            docsPath = docs;
             NSString *taskPath = [docs stringByAppendingPathComponent:@"task.json"];
             NSFileManager *fm = NSFileManager.defaultManager;
             NSDictionary *attrs = [fm attributesOfItemAtPath:taskPath error:nil];
-            if (!attrs || attrs.fileSize == 0) return;
+            if (!attrs) return;
+            NSString *fType = attrs[NSFileType];
+            if (![fType isEqualToString:NSFileTypeRegular]) {
+                [fm removeItemAtPath:taskPath error:nil];
+                [s log:@"⚠️ 已拒绝并移除非常规文件（可能为软链）的 task.json"];
+                return;
+            }
+            if (attrs.fileSize == 0) return;
             if (attrs.fileSize > 65536ULL) {
                 [fm removeItemAtPath:taskPath error:nil];
                 [s log:@"⚠️ 已丢弃超过 64 KB 的异常 task.json"];
@@ -127,12 +138,13 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
             s.lastUsbTaskId = tid;
             [s log:@"📱 收到电脑 USB 指令：op=%@, id=%@", op, tid];
 
-            NSMutableDictionary *res = [NSMutableDictionary dictionary];
+            res = [NSMutableDictionary dictionary];
             res[@"id"] = tid;
             res[@"op"] = op;
             NSDateFormatter *df = [[NSDateFormatter alloc] init];
             df.dateFormat = @"HH:mm:ss";
             res[@"finished_at"] = [df stringFromDate:[NSDate date]];
+            shouldNotify = YES;
 
             if (!slot) {
                 res[@"ok"] = @NO;
@@ -144,7 +156,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
                 BOOL doGrant = [task[@"grant"] isKindOfClass:[NSNumber class]] ? [task[@"grant"] boolValue] : YES;
                 NSDictionary *dr = [s deepDiagnosticSnapshotGrant:doGrant];
                 NSString *rep = [dr[@"report_text"] isKindOfClass:[NSString class]] ? dr[@"report_text"] : @"";
-                res[@"ok"] = @(rep.length > 0);
+                res[@"ok"] = [dr[@"ok"] isKindOfClass:[NSNumber class]] ? dr[@"ok"] : @(rep.length > 0);
                 res[@"report_text"] = rep;
             } else if ([op isEqualToString:@"status"]) {
                 BOOL doGrant = [task[@"grant"] isKindOfClass:[NSNumber class]] ? [task[@"grant"] boolValue] : NO;
@@ -156,26 +168,35 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
                 BOOL ok = [s installForSlot:slot carrierType:ct error:&e];
                 res[@"ok"] = @(ok);
                 if (e) res[@"error"] = e.localizedDescription ?: @"未知错误";
-                res[@"report_text"] = ok ? @"USB 远程写入成功，请手动关机再开机生效。" : (e.localizedDescription ?: @"USB 远程写入未完成");
+                res[@"report_text"] = ok ? @"USB 远程写入成功，请手动关机等屏幕全黑约 10 秒再开机。" : (e.localizedDescription ?: @"USB 远程写入未完成");
             } else if ([op isEqualToString:@"restore"]) {
                 NSError *e = nil;
                 BOOL ok = [s restoreForSlot:slot carrierType:ct error:&e];
                 res[@"ok"] = @(ok);
                 if (e) res[@"error"] = e.localizedDescription ?: @"未知错误";
-                res[@"report_text"] = ok ? @"USB 远程单卡隔离恢复成功（另一张卡未改动），请手动关机再开机。" : (e.localizedDescription ?: @"USB 远程恢复未完成");
+                res[@"report_text"] = ok ? @"USB 远程单卡隔离恢复成功（另一张卡未改动），请手动关机等屏幕全黑约 10 秒再开机。" : (e.localizedDescription ?: @"USB 远程恢复未完成");
             } else {
                 res[@"ok"] = @NO;
                 res[@"error"] = [NSString stringWithFormat:@"不支持的 op：%@", op];
             }
-
-            NSData *outJ = [NSJSONSerialization dataWithJSONObject:res options:NSJSONWritingPrettyPrinted error:nil];
-            if (outJ) [outJ writeToFile:[docs stringByAppendingPathComponent:@"result.json"] atomically:YES];
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [[NSNotificationCenter defaultCenter] postNotificationName:kSAUsbDoneNotif object:res];
-            });
         } @catch (NSException *ex) {
             [s log:@"⚠️ USB 任务执行异常：%@", ex.reason ?: @""];
+            if (shouldNotify && res) {
+                res[@"ok"] = @NO;
+                res[@"error"] = ex.reason ?: @"执行异常";
+                res[@"report_text"] = [NSString stringWithFormat:@"USB 任务执行异常：%@", ex.reason ?: @"未知错误"];
+            }
         } @finally {
+            if (shouldNotify && res && docsPath.length) {
+                @try {
+                    NSData *outJ = [NSJSONSerialization dataWithJSONObject:res options:NSJSONWritingPrettyPrinted error:nil];
+                    if (outJ) [outJ writeToFile:[docsPath stringByAppendingPathComponent:@"result.json"] atomically:YES];
+                } @catch (__unused NSException *we) {}
+                NSDictionary *snapRes = [res copy];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [[NSNotificationCenter defaultCenter] postNotificationName:kSAUsbDoneNotif object:snapRes];
+                });
+            }
             s.usbTaskRunning = NO;
         }
     });

@@ -14,6 +14,7 @@
 - **「港澳运营商」优雅署名分组**：`更改` 菜单独立划出「港澳运营商」分组，以系统原生 `subtitle` 淡色副标题展示贡献者署名（`CUniq HK`：`PR #5 · chengbaojian6676-arch`；`港澳漫游 5G SA`：`taotao5/CarrierSA`），并同步更新 App 内声明页与 `NOTICE.txt`。
 - **修复 Issue #9 / #10（全量源码复查）**：`statusWithSlot:` 不再把缺失的 `DerPriFileVersion` 伪装成预期值 `6.2.162` 或误显「已开启 5G/5GA」，改为如实返回「未声明」并独立展示「检测到配置（PRI 未声明）」及 `expected_pri_version`；同网双卡点击开启时（无论 PLMN 偏好是否一致）统一去掉矛盾的「不改动另一张卡」表述。
 - **审计加固（`audit_report_d5a6145`）**：修复 `build_standalone.sh` 漏链 3 个 `.o`；USB `task.json` 轮询改默认关闭开关门控、串行队列、`64 KB` 上限与白名单校验；`CBNTrace.m` 改为双缓冲 + 纯 async-signal-safe 崩溃记录与原子日志轮转；修复 `SA_WriteInPlace` 错误指针类型、`SA_PrepareDirWritable` 路径归一化、`installRoamingSAForSlot:` 边界校验/`last_install_snapshot.txt`/回滚报错、`hkroam` 误入兜底与 `CarrierLab.bundle`、`SA_ResolveNonPublicPri` X80 板号优先、`_ID-`（`linkDetails` / `SupportedSIMs`）隐私脱敏、`initWithDocumentTypes:` 安全导入、刷新与日志切 Tab 补刷、目录锁忙碌态与准确状态回显；同步 `build_ipa_macos.sh` 资源/版权断言及 `verify_repo.py` 门禁。
+- **二轮收口（`audit_report_round2_d205d9b`）**：修复 `pollUsbTaskTick` `@catch` 吞 `result.json`/通知、`task.json` 软链绕过体积检查与 `diag` 真实 `ok`；`CBNTrace.m` 加 `write()==0` 防死循环、`.trim` 确认 `fsync`/`close` 才 `rename`、`cbn_set_step` 入锁、`g_traceLogMutex` `@try/@finally` 与信号重入保护；`StandaloneEngine.m` 新增 `SA_ReadManifestJSON` 防 4 处 `nil` 崩溃、`SA_RedactLogPath` 覆盖 `tDir` 与 `engine_log.txt`、`kQPEDir` 纳入目录锁开关统一管理、`deepResetCarrierForType:` 排除 `EACCES`/`EPERM` 误判死链；「运行日志」页新增默认关闭的「USB 调试通道（task.json）」开关（开启前二次确认）与 `运行体检` 防连点，并统一多处中文文案（去重 `港澳漫游 5G SA`、Tab `体检`→`报告`、`目录防回写锁`、关机等待 10 秒再开机等）；更新微信收款码。
 
 ## [1.4.8] (build 21) - 2026-12-30
 

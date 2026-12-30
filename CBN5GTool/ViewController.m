@@ -357,7 +357,7 @@
     // 顶行：SIM 徽标 + 运营商名 + 原生 UIMenu「更改」
     UIView *headRow = [[UIView alloc] init];
     headRow.translatesAutoresizingMaskIntoConstraints = NO;
-    [headRow.heightAnchor constraintEqualToConstant:32].active = YES;
+    [headRow.heightAnchor constraintGreaterThanOrEqualToConstant:32].active = YES;
 
     UIView *slotPill = [[UIView alloc] init];
     slotPill.backgroundColor = [CBNBlue() colorWithAlphaComponent:0.14];
@@ -622,7 +622,7 @@
     BOOL ovRead = [st[@"ov_readable"] boolValue];
     NSString *newStatusText = ready
         ? (roamReady ? @"漫游 5G SA 已开启" : (legacyReady ? @"兼容模式已开启" : @"已开启 5G/5GA"))
-        : (linkConflict ? @"主/副软链不一致" : (priVerMissing ? @"检测到配置（PRI 未声明）" : (!ovRead ? @"读取中（点此刷新）" : @"未开启")));
+        : (linkConflict ? @"主/副软链不一致" : (priVerMissing ? @"检测到配置（PRI 未声明）" : (!ovRead ? @"待授权读取（点此刷新）" : @"未开启")));
     UIColor *newColor = ready ? CBNGreen() : ((linkConflict || priVerMissing || !ovRead) ? [UIColor systemOrangeColor] : CBNSub());
     NSString *newIcon = ready ? @"checkmark.circle.fill" : (linkConflict ? @"exclamationmark.triangle.fill" : (priVerMissing ? @"exclamationmark.circle" : (!ovRead ? @"arrow.clockwise" : @"circle")));
 
@@ -654,11 +654,11 @@
         }
         if (st[@"sa_switch_on"] != nil) {
             if (sub.length) [sub appendString:@" · "];
-            [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立5G" : @"⚠️ 独立5G隐藏")];
+            [sub appendString:([st[@"sa_switch_on"] boolValue] ? @"独立 5G" : @"⚠️ 独立 5G 隐藏")];
         }
         if (st[@"vonr_on"] != nil) {
             if (sub.length) [sub appendString:@" · "];
-            [sub appendString:([st[@"vonr_on"] boolValue] ? @"VoNR" : @"VoNR隐藏")];
+            [sub appendString:([st[@"vonr_on"] boolValue] ? @"VoNR" : @"VoNR 隐藏")];
         }
         if (st[@"dir_locked"] != nil) {
             if (sub.length) [sub appendString:@" · "];
@@ -666,7 +666,7 @@
         }
         if ([st[@"sa_on_wifi"] boolValue]) {
             if (sub.length) [sub appendString:@" · "];
-            [sub appendString:@"Wi-Fi保SA"];
+            [sub appendString:@"Wi-Fi 保 SA"];
         }
         NSString *nrInd = [st[@"nr_indicator"] isKindOfClass:[NSString class]] ? st[@"nr_indicator"] : @"";
         if (nrInd.length && ![nrInd isEqualToString:@"NRCA"]) {
@@ -786,6 +786,8 @@
         ]];
     } else if ([cType isEqualToString:@"cbn"]) {
         [entries addObject:@[@"46015（固定）", @"auto", @"cbn"]];
+    } else if ([cType isEqualToString:@"hkroam"]) {
+        [entries addObject:@[@"自动（保留原卡归属域）", @"auto", @"hkroam"]];
     } else {
         [entries addObjectsFromArray:@[
             @[@"自动（跟随 SIM）", @"auto", @""],
@@ -917,7 +919,7 @@
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
-        [self showAlert:@"未识别运营商" msg:@"请先点卡片右上角「更改」指定移动 / 联通 / 电信 / 广电 / CUniq HK 后再开启。"];
+        [self showAlert:@"未识别运营商" msg:@"请先点卡片右上角「更改」，选择对应运营商（移动 / 联通 / 电信 / 广电 / CUniq HK）或「港澳漫游 5G SA」后再开启。"];
         return;
     }
     NSString *otherSlot = [slot isEqualToString:@"1"] ? @"2" : @"1";
@@ -937,12 +939,12 @@
             : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]);
     NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
     NSString *baseMsg = isRoam
-        ? [NSString stringWithFormat:@"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等 10 秒再开机】。", sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
+        ? [NSString stringWithFormat:@"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等屏幕全黑约 10 秒再开机】。", sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
         : (isLegacy
-            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
+            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
             : (sameCarrier
-                ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机再开机】生效。"
-                : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机再开机】生效。"));
+                ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"
+                : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"));
     NSString *alertMsg = prefWarn.length ? [NSString stringWithFormat:@"⚠️ %@\n\n%@", prefWarn, baseMsg] : baseMsg;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg
@@ -966,7 +968,7 @@
     __weak typeof(self) ws = self;
     if (sameCarrier) {
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@（%@）", slot, title ?: @""]
-            message:[NSString stringWithFormat:@"检测到两张卡同属%@并共享 Overlay，请选择恢复范围（恢复前自动保存安全点）。", title ?: @""]
+            message:[NSString stringWithFormat:@"两张卡均使用「%@」，恢复可能影响另一条线路，请选择范围（恢复前自动保存安全点）。", title ?: @""]
             preferredStyle:UIAlertControllerStyleActionSheet];
         [sheet addAction:[UIAlertAction actionWithTitle:@"连同双卡共享配置一起恢复（推荐）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
             if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES];
@@ -1079,7 +1081,7 @@
                 if (isRestore) {
                     if (ok) {
                         [sMain showAlert:(includeShared ? @"本卡与共享配置已恢复" : @"本卡已恢复原生配置")
-                                     msg:[NSString stringWithFormat:@"卡 %@ 已还原，并已自动保存 pre_restore_* 安全点。\n\n请【手动关机再开机】生效。", slot]];
+                                     msg:[NSString stringWithFormat:@"卡 %@ 已还原，并已自动保存 pre_restore_* 安全点。\n\n请【手动关机等屏幕全黑约 10 秒再开机】生效，等待 1～2 分钟注册网络。", slot]];
                     } else {
                         [sMain showAlert:@"恢复未完成"
                                      msg:(reason.length ? reason : @"未找到本卡备份，或权限未就绪。")
@@ -1088,7 +1090,7 @@
                     }
                 } else if (ok) {
                     [sMain showAlert:[NSString stringWithFormat:@"卡 %@ 写入成功", slot]
-                                 msg:@"配置已写入并锁定。\n\n请【手动关机】等全黑 10 秒后再开机，并在「语音与数据」选「启用 5G」或「自动 5G」，等待约 1 分钟。"];
+                                 msg:@"配置已写入并锁定。\n\n请【手动关机等屏幕全黑约 10 秒再开机】，并在「语音与数据」选「启用 5G」或「自动 5G」，等待 1～2 分钟注册网络。"];
                 } else {
                     [sMain showAlert:@"写入未完成"
                                  msg:[NSString stringWithFormat:@"原因：%@\n\n如提示已恢复原状则配置未被改坏。可点「查看日志摘要」分享排查。", reason.length ? reason : @"未知原因"]
@@ -1441,8 +1443,8 @@
     UILabel *sub = nil;
     UISwitch *sw = nil;
     UIView *card = [self buildSwitchCardWithIcon:@"lock.shield.fill" color:CBNGreen()
-                                           title:@"目录防回写锁（0555+uchg）"
-                                        subtitle:@"切 eSIM 或进卡贴菜单前关闭，不删已写配置"
+                                           title:@"目录防回写锁"
+                                        subtitle:@"防止系统覆盖配置 · 切 eSIM 或进卡贴菜单前关闭（不删配置）"
                                           subOut:&sub switchOut:&sw action:@selector(onToggleDirLock:)];
     _dirLockSubLabel = sub;
     _dirLockSwitch = sw;
@@ -1452,8 +1454,8 @@
 - (UIView *)buildWiFiSAToggleCard {
     UISwitch *sw = nil;
     UIView *card = [self buildSwitchCardWithIcon:@"wifi" color:CBNBlue()
-                                           title:@"SA on Wi-Fi（连 Wi-Fi 保 SA）"
-                                        subtitle:@"试验选项：重新点「开启 5G/5GA」后写入生效"
+                                           title:@"连 Wi-Fi 保持 5G SA"
+                                        subtitle:@"实验选项：仅影响大陆与 CUniq HK，重开生效（港澳漫游默认开启）"
                                           subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
     sw.on = [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
     _wifiSASwitch = sw;
