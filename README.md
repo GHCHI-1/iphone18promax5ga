@@ -11,8 +11,8 @@
 
 ## 未签名安装包下载
 - **v1.4.7 (build 20)（最新推荐，纯未签名，Xcode 26.6 + `iPhoneOS26.5.sdk` 编译，已内置 `LICENSE` / `NOTICE.txt` / `STATEMENT.md` 与界面版权声明）**：
-  - Release 页面：[运营商5GA助手 v1.4.7 (build 20)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.7)（发布时间：`2026-12-30 13:43:14 UTC+8`）
-  - 浏览器直链：[Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa)（`966,715` 字节，SHA-256：`fa4da210abc0c2435fd069953577d43aa77d7ad9706463838edd6d2819f0b184`）
+  - Release 页面：[运营商5GA助手 v1.4.7 (build 20)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.7)（发布时间：`2026-12-30 13:43:14 UTC+8`，资产于 `16:41:23` 紧急热更新替换）
+  - 浏览器直链：[Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa)（`966,899` 字节，SHA-256：`b0e651ff3f6e71c57640064d705e180a868fbb97fb303236f10f84e1e5594b97`）
   - CI 自动构建：[Actions 构建页](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
 - **v1.4.5 (build 18)（历史 Release，纯未签名）**：
   - Release 页面：[运营商5GA助手 v1.4.5 (build 18)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.5)（发布时间：`2026-12-29 11:27:34 UTC+8`）
@@ -36,7 +36,7 @@
 
 | 版本 | 类型 | 源码提交时间（UTC+8） | GitHub Release 发布时间（UTC+8） | 安装包大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- |
-| [**v1.4.7 (build 20)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.7) | 正式 Release（最新） | `2026-12-30 13:14:01` ([`7f0b530`](https://github.com/biglod/iphone18promax5ga/commit/7f0b53038b9dc9777daeff4dbe8fa26c5112e62e)) | `2026-12-30 13:43:14` | `966,715` B | `fa4da210abc0c2435fd069953577d43aa77d7ad9706463838edd6d2819f0b184` |
+| [**v1.4.7 (build 20)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.7) | 正式 Release（最新，已热更新） | `2026-12-30 16:23:23` ([`ccfeb56`](https://github.com/biglod/iphone18promax5ga/commit/ccfeb56)) | `2026-12-30 13:43:14`（资产 `16:41:23` 替换） | `966,899` B | `b0e651ff3f6e71c57640064d705e180a868fbb97fb303236f10f84e1e5594b97` |
 | [**v1.4.5 (build 18)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.5) | 正式 Release（已更新） | `2026-12-29 13:49:56` ([`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6)) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `1,126,245` B | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
 | [**v1.4.3 (build 17)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.3) | 正式 Release | `2026-12-29 00:29:28` ([`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56)) | `2026-12-29 00:31:18` | `613,722` B | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
 | [**v1.4.2 (build 16)**](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.4.2) | 正式 Release | `2026-12-28 17:27:12` ([`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c)) | `2026-12-28 21:00:24` | `598,128` B | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
@@ -51,7 +51,7 @@
 - **三档机型/基带分级适配 + 主页机型胶囊**：iPhone 17 系列与美版 18 Pro Max（`19,3`）走 X80 完整模式（写 `6.2.162` PRI）；iPhone 14/15/16 高通系列（`14,7/14,8/15,2/15,3/15,4/15,5/16,1/16,2/17,1..17,4`）走**老高通兼容模式**（保留原生 PRI 与软链不动，仅原地开启 SA / VoNR / `NRCA`）；16e（C1）、iPhone Air（C1X）、18 Pro（C2 暂拦）、13 及更早与其他未核验机型硬拦截；主页卡 1 上方新增单行液态玻璃机型模式胶囊（点击看详情并跳转指南/日志）。
 - **备份与恢复链路加固**：主页「恢复配置」统一先存 `pre_restore_*` 安全点；双卡同运营商改为弹窗选择是否连同共享 Overlay 一起恢复；全面校验 `unlink()`/`chflags`/`chmod`/`SA_PrepareDirWritable` 并保持恢复后公共目录 `0755` 未锁；备份清单升级 `v7`（含 `hw_machine`、`is_dirty_baseline`）、强制非空 `sha256`、拦截跨机型导入并修复卡贴长文件名漏匹配。
 - **分类直达问题指南与一屏摘要**：原长文本「问题指南」重构为分组列表 `GuideViewController`（底部自带素材自检/设置/备份/日志快捷按钮，报错弹窗支持一键跳转）；体检报告顶部生成 15～22 行 `diag_summary_latest.txt`（默认 Tab 改为 `摘要 / 体检 / 执行 / 启动 / 异常`），`engine_log.txt` 加日期并改尾留滚动，`boot_trace` 加 `256 KB` 上限与互斥锁，支持一键导出完整诊断包。
-- **`Assets.car` 无损瘦身与安全修复**：`actool` 启用 `--target-device iphone --optimization space`，总包体由 `1,126,245` B 降至 **`966,715` B**（省约 `156 KB`）；同步修复赞赏页保存回调野指针隐患、`_lastGrantOK` 原子性与回滚顺序。
+- **`Assets.car` 无损瘦身与安全修复**：`actool` 启用 `--target-device iphone --optimization space`，总包体由 `1,126,245` B 降至 **`966,899` B**（省约 `156 KB`）；同步修复美版 `iPhone19,3` / `18,x` 搭载旧运营商包（如 `72.0.1`）误进老高通兼容模式、赞赏页保存回调野指针隐患、`_lastGrantOK` 原子性与回滚顺序。
 
 ## 常见问题与自救
 | 反馈问题 | 原因说明与解决办法 |
