@@ -859,7 +859,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
                 s->_metaLabel.text = meta;
                 s->_tv.attributedText = attr;
                 if (scrollTop) {
-                    [s->_tv setContentOffset:CGPointZero animated:NO];
+                    [s->_tv setContentOffset:CGPointMake(0, 0) animated:NO];
                 } else if (atBottom && s->_tv.contentSize.height > s->_tv.bounds.size.height) {
                     [s->_tv setContentOffset:CGPointMake(0, s->_tv.contentSize.height - s->_tv.bounds.size.height) animated:NO];
                 }

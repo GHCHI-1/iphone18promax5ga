@@ -152,6 +152,9 @@ def check_objc_and_sha_pins() -> None:
     assert not re.search(r"@available\b|__builtin_available\b", all_m), (
         "Avoid @available/__builtin_available (requires libclang_rt.ios.a under Linux clang-17)"
     )
+    assert not re.search(r"\b(CGPointZero|CGSizeZero|CGRectZero)\b", all_m), (
+        "Avoid CGPointZero/CGSizeZero/CGRectZero (CoreGraphics is not linked; use CGPointMake/CGSizeMake/CGRectMake)"
+    )
     assert "lockipcc" not in all_m.lower(), "Unexpected LockIPCC reference in source"
     assert "广电5GA助手" not in all_m, "Legacy app name 广电5GA助手 found"
     assert "initForOpeningContentTypes" not in ui_all, "Avoid raw objc_msgSend on initForOpeningContentTypes (ARC ownership UB)"
