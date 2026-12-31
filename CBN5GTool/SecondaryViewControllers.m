@@ -219,7 +219,7 @@
                     @"sub": @"重签不影响已生效配置，可一键自检",
                     @"icon": @"checkmark.shield.fill",
                     @"color": CBNGreen(),
-                    @"actionTitle": @"一键运行 34 项素材自检",
+                    @"actionTitle": @"一键运行 41 项素材自检",
                     @"actionKind": @"verify_assets",
                     @"body": @"# 签名到期 / 素材异常 / 哈希报错\n\n## 1. 签名到期会掉 5GA 吗？\n不会。配置已写入系统目录并锁定，App 7 天到期打不开也不影响 5G/5GA。需要重新写入或恢复时，用同一 Bundle ID 覆盖重签安装即可（原备份不丢）。\n\n## 2. 提示素材校验失败或哈希不一致\n通常是下载/转存/签名工具丢包或第三方二改包导致。请从官方 GitHub Release 重新下载未签名包并核对 SHA-256，换常用工具（爱思 / AltStore / SideStore / Sideloadly）自签覆盖。"
                 },
@@ -246,7 +246,7 @@
                     @"color": CBNBlue(),
                     @"actionTitle": @"前往运行日志生成摘要",
                     @"actionKind": @"logs",
-                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161）及各版本官方 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
+                    @"body": [NSString stringWithFormat:@"# 支持机型与三档模式说明\n\n%@\n\n## 1. X80 完整模式\n• iPhone 17（18,3）、17 Pro（18,1）、17 Pro Max（18,2）、美版 iPhone 18 Pro Max（19,3）\n• 写入对应官方 PRI（大陆 6.2.162 / CUniq HK 0.1.161 / Singtel 6.2.161）及各版本官方 Overlay；若检测到非 X80 板号/PRI 将自动拦截。\n\n## 2. 老高通兼容模式\n• iPhone 14/14 Plus（14,7/14,8）、14 Pro/PM（15,2/15,3）、15/15 Plus（15,4/15,5）、15 Pro/PM（16,1/16,2）、16/Plus/Pro/PM（17,1..17,4）\n• 不写 X80 6.2.162 PRI、不动软链、原样保留原生 DerPri，仅开启 SA / VoNR / NRCA 开关；禁用官方 X80 兜底。\n\n## 3. 暂不支持（硬拦截）\n• iPhone 16e（17,5 C1）、iPhone Air（18,4 C1X）、iPhone 18 Pro（19,2 暂按 C2 拦截）、iPhone 13 及更早与未核验机型。", curModelLine]
                 },
                 @{
                     @"id": @"backup",
@@ -1105,7 +1105,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)onCreateBackupTapped {
     if (_busy) return;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:@"创建安全备份"
-                                                              message:@"将完整保存双卡全部软链、Overlay 所有配置及五家 PRI/签名素材，并自动做 SHA-256 校验。"
+                                                              message:@"将完整保存双卡全部软链、Overlay 所有配置及六家 PRI/签名素材，并自动做 SHA-256 校验。"
                                                        preferredStyle:UIAlertControllerStyleAlert];
     [a addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"备份备注（例如：重刷前正常5GA状态）";
@@ -1248,7 +1248,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     if (indexPath.section == 0) {
         NSArray *titles = @[@"立即创建安全备份", @"导入外部备份", @"官方纯净底稿（兜底）", @"清理旧自动快照"];
         NSArray *subs = @[
-            @"保存双卡软链、全部 Overlay 与五家 PRI（SHA-256 校验）",
+            @"保存双卡软链、全部 Overlay 与六家 PRI（SHA-256 校验）",
             @"导入 .cbnbackup.json 备份包",
             @"常规还原或强力重置（不依赖旧备份）",
             @"保留原始基线、全部手动备份与最近 3 份自动快照"
@@ -1489,7 +1489,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     __weak typeof(self) ws = self;
     for (NSString *sl in @[@"1", @"2"]) {
         NSString *ct = [_eng normalizeCarrierType:nil forSlot:sl];
-        if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"] containsObject:ct]) continue;
+        if (![@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"singtel", @"telecom"] containsObject:ct]) continue;
         NSString *cTitle = [_eng carrierTitleForType:ct];
         NSString *itemTitle = [NSString stringWithFormat:@"卡 %@ · %@", sl, cTitle];
         [sheet addAction:[UIAlertAction actionWithTitle:itemTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
@@ -1500,6 +1500,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         @[@"中国移动（全部匹配）", @"cmcc"],
         @[@"中国联通（全部匹配）", @"unicom"],
         @[@"CUniq HK（全部匹配）", @"cuniq"],
+        @[@"Singtel 新加坡（全部匹配）", @"singtel"],
         @[@"中国电信（全部匹配）", @"telecom"],
         @[@"中国广电（全部匹配）", @"cbn"]
     ];

@@ -11,7 +11,7 @@
 
 ## 2. 目录速览
 - `CBN5GTool/`：App 核心源码（`StandaloneEngine.h/.m` 核心引擎与备份、`StandaloneEngine+Internal.h` / `StandaloneEngine+Diagnostics.m` 素材自检与 USB 轮询、`UIHelpers.h/.m` 液态玻璃与公共组件、`SecondaryViewControllers.h/.m` 指南/赞赏/日志/备份管理、`ViewController.m` 主页、`Assets.xcassets` 三态图标、`CBNTrace.m` 崩溃轨迹、`Info.plist` 版本元数据）。
-- `Resources/`：五家运营商 Overlay 底稿（可改）、34 项苹果官方带签名原件锁定条目（29 个唯一磁盘文件，**严禁改动**）、回退图标（`AppIcon60x60@2x.png` / `@3x.png`）、双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）与第三方赞助海报（`sponsor_banner.jpg`）。
+- `Resources/`：六家运营商 Overlay 底稿（可改）、41 项苹果官方带签名原件锁定条目（35 个唯一磁盘文件，**严禁改动**）、回退图标（`AppIcon60x60@2x.png` / `@3x.png`）、双收款码（`donate_qr.jpg` 支付宝、`donate_wechat.jpg` 微信）与第三方赞助海报（`sponsor_banner.jpg`）。
 - `docs/`：项目记忆与维权档案（`ARCHITECTURE.md` 架构、`PITFALLS.md` 踩坑本、`EVIDENCE_TIMELINE.md` 发布时间线与权属核验）。
 - `LICENSE` / `NOTICE.txt` / `STATEMENT.md`：GPL-3.0 协议、第三方致谢与正式版权声明（构建时随附进 `.app` 包）。
 - `Vendor/WQAccess/`：第三方 GPL-3.0 授权库（无必要不改动）。
@@ -24,9 +24,9 @@
 - `packages/`：历史稳定未签名安装包备用（当前含 `Operator5GA_1.3.3_unsigned.ipa`）。
 
 ## 3. 绝对红线（NEVER）
-1. **绝不修改 34 项 SHA-256 锁定的苹果签名原件（29 个唯一文件）**：`*_bundle_*.plist`、`*_pri.der.pri`、`cbn_official_6162.der.pri`、`*_sig_*.plist`。变更会导致签名校验失败与安装中止。
-2. **绝不在自动模式硬编码 `cmcc` / `unicom` / `cuniq` / `cbn` 的 `IMSConfig.SIM.CarrierDomain`**：官方 `CMCC_cn.ipcc`、`Unicom_cn.ipcc`、`Unicom_hk.ipcc`、`CBN_cn.ipcc` 均无 `IMSConfig.SIM`；写死 `mnc000`/`mnc001` 会导致非 `46000`/`46001` 号码能上网但打不了电话。仅官方 `ChinaTelecom_USIM_cn.ipcc` 原生含 `mnc011`。
-3. **五家 Overlay 底稿与写入逻辑必须保持独立 5G / VoNR 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`ShowVoNRSwitch = YES`、`SupportsVoNR = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（覆盖 `73.0`、`74.0` 与 `74.0.2`）。
+1. **绝不修改 41 项 SHA-256 锁定的苹果签名原件（35 个唯一文件）**：`*_bundle_*.plist`、`*_pri.der.pri`、`cbn_official_6162.der.pri`、`*_sig_*.plist`。变更会导致签名校验失败与安装中止。
+2. **绝不在自动模式硬编码 `cmcc` / `unicom` / `cuniq` / `singtel` / `cbn` 的 `IMSConfig.SIM.CarrierDomain`**：官方 `CMCC_cn.ipcc`、`Unicom_cn.ipcc`、`Unicom_hk.ipcc`、`SingTel_sg.bundle`、`CBN_cn.ipcc` 均无 `IMSConfig.SIM`；写死 `mnc000`/`mnc001` 会导致非 `46000`/`46001` 号码能上网但打不了电话。仅官方 `ChinaTelecom_USIM_cn.ipcc` 原生含 `mnc011`。
+3. **六家 Overlay 底稿与写入逻辑必须保持独立 5G / VoNR 开关开启**：`Show5GStandaloneSwitch = YES`、`Enable5GStandaloneByDefault = YES`、`ShowVoNRSwitch = YES`、`SupportsVoNR = YES`、`DataIndicatorOverrideForNRMmwave = 'NRCA'`（`Singtel` 默认保留官方 `'NRPlus'`；覆盖大陆 `73.0` / `74.0` / `74.0.2` 及 `Singtel` `74.0`）。
 4. **路径前缀比较必须走 `SA_NormalizePrivateVar`**：iOS 上 `stringByStandardizingPath` 会剥离 `/private` 前缀，直接比对 `@"/private/var/mobile/..."` 会静默误判。
 5. **双卡同运营商共享 Overlay 禁止被 `otherRefs` 跳过写入**：仅对异网副卡做隔离保护；双移动/双联通/双电信必须同步更新共享的 `73.0` / `74.0.2` 文件。
 6. **备份、恢复与内置素材红线**：恢复前必须预校验全部引用文件 SHA-256，并在写入/兜底还原前自动保存 `pre_restore_*` 安全点；`original_baseline` 不可删除且首次创建须为全量快照；`restoreFromSnapshotDirUnlocked:` 必须收集并上浮全部写入/软链错误；`SA_LoadAndVerifyBundledAsset` 严禁放宽 SHA-256 校验；`importBackupFromURL:` 必须校验 `dirs`/`links`/`overlays`/`extra_files` 全路径不越界且文件名为单段；必须保持旧版 `safe_manual_v1`（`dirs: {}`）兼容。

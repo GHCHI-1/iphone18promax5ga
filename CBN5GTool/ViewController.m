@@ -694,7 +694,7 @@
     NSString *plmnPref = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     if (plmnPref.length == 5) {
         NSInteger v = plmnPref.integerValue;
-        if ((v >= 46000 && v <= 46020 && [plmnPref hasPrefix:@"46"]) || [plmnPref isEqualToString:@"45407"]) {
+        if ((v >= 46000 && v <= 46020 && [plmnPref hasPrefix:@"46"]) || [plmnPref isEqualToString:@"45407"] || [plmnPref isEqualToString:@"52501"]) {
             if (sub.length) [sub appendString:@" · "];
             [sub appendFormat:@"PLMN %@", plmnPref];
         }
@@ -734,7 +734,8 @@
 
     NSArray *hkPairs = @[
         @[@"CUniq HK（45407）", @"cuniq", @"贡献：PR #5 · chengbaojian6676-arch"],
-        @[@"港澳漫游 5G SA（CMHK / CTM）", @"hkroam", @"方案致谢：taotao5/CarrierSA"]
+        @[@"港澳漫游 5G SA（CMHK / CTM）", @"hkroam", @"方案致谢：taotao5/CarrierSA"],
+        @[@"Singtel 新加坡（52501）", @"singtel", @"贡献：chengbaojian6676-arch · 测试：edwardluo2025-wq"]
     ];
     NSMutableArray<UIAction *> *hkActions = [NSMutableArray array];
     for (NSArray *pair in hkPairs) {
@@ -752,7 +753,7 @@
         act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [hkActions addObject:act];
     }
-    UIMenu *hkGroup = [UIMenu menuWithTitle:@"港澳运营商" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:hkActions];
+    UIMenu *hkGroup = [UIMenu menuWithTitle:@"港澳及海外运营商" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:hkActions];
 
     NSMutableArray *entries = [NSMutableArray array];
     if ([cType isEqualToString:@"unicom"]) {
@@ -767,6 +768,11 @@
         [entries addObjectsFromArray:@[
             @[@"自动（跟随 SIM）", @"auto", @"cuniq"],
             @[@"45407（CUniq HK）", @"45407", @"cuniq"]
+        ]];
+    } else if ([cType isEqualToString:@"singtel"]) {
+        [entries addObjectsFromArray:@[
+            @[@"自动（跟随 SIM）", @"auto", @"singtel"],
+            @[@"52501（Singtel）", @"52501", @"singtel"]
         ]];
     } else if ([cType isEqualToString:@"cmcc"]) {
         [entries addObjectsFromArray:@[
@@ -794,6 +800,7 @@
             @[@"联通 46001", @"46001", @"unicom"],
             @[@"联通 46009", @"46009", @"unicom"],
             @[@"CUniq HK 45407", @"45407", @"cuniq"],
+            @[@"Singtel 52501", @"52501", @"singtel"],
             @[@"移动 46000", @"46000", @"cmcc"],
             @[@"移动 46002", @"46002", @"cmcc"],
             @[@"移动 46008", @"46008", @"cmcc"],
@@ -919,7 +926,7 @@
     NSString *slot = (sender.tag == 201) ? @"1" : @"2";
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     if ([cType isEqualToString:@"unknown"]) {
-        [self showAlert:@"未识别运营商" msg:@"请先点卡片右上角「更改」，选择对应运营商（移动 / 联通 / 电信 / 广电 / CUniq HK）或「港澳漫游 5G SA」后再开启。"];
+        [self showAlert:@"未识别运营商" msg:@"请先点卡片右上角「更改」，选择对应运营商（移动 / 联通 / 电信 / 广电 / CUniq HK / Singtel）或「港澳漫游 5G SA」后再开启。"];
         return;
     }
     NSString *otherSlot = [slot isEqualToString:@"1"] ? @"2" : @"1";
@@ -964,7 +971,7 @@
     NSString *cType = [eng normalizeCarrierType:[self manualTypeForSlot:slot] forSlot:slot];
     NSString *otherType = [eng normalizeCarrierType:[self manualTypeForSlot:otherSlot] forSlot:otherSlot];
     NSString *title = [eng carrierTitleForType:cType];
-    BOOL sameCarrier = [@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"] containsObject:cType] && [cType isEqualToString:otherType];
+    BOOL sameCarrier = [@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"singtel", @"hkroam", @"telecom"] containsObject:cType] && [cType isEqualToString:otherType];
     __weak typeof(self) ws = self;
     if (sameCarrier) {
         UIAlertController *sheet = [UIAlertController alertControllerWithTitle:[NSString stringWithFormat:@"恢复卡 %@（%@）", slot, title ?: @""]
@@ -1455,7 +1462,7 @@
     UISwitch *sw = nil;
     UIView *card = [self buildSwitchCardWithIcon:@"wifi" color:CBNBlue()
                                            title:@"连 Wi-Fi 保持 5G SA"
-                                        subtitle:@"实验选项：仅影响大陆与 CUniq HK，重开生效（港澳漫游默认开启）"
+                                        subtitle:@"实验选项：仅影响大陆 / CUniq HK / Singtel，重开生效（港澳漫游默认开启）"
                                           subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
     sw.on = [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
     _wifiSASwitch = sw;
@@ -1524,9 +1531,14 @@
         "2. worse_query / WQ Files (WQAccess) — Taj C (@forcequitOS), GPL-3.0-or-later\n"
         "   https://github.com/forcequitOS/worse_query\n"
         "3. taotao5/CarrierSA（Fork 自 campsv/CarrierSwitch）, GPL-3.0-or-later\n"
-        "   致谢港澳漫游 NonPublicNetwork.bundle 动态挂载、AllowSAOnWiFiAssociation 与手动目录锁开关思路\n"
-        "4. 社区 PR 贡献：@firstlightwcx (PR #8 状态核对/蜂窝制式/隐私脱敏/文件导出)、@chengbaojian6676-arch (PR #5 CUniq HK 45407)。\n"
-        "5. 配置适配思路参考自 CarrierLab 等社区开源项目。\n\n"
+        "   致谢港澳漫游 NonPublicNetwork.bundle 动态挂载、AllowSAOnWiFiAssociation、手动目录防回写锁开关与 5G 图标偏好思路\n"
+        "4. @firstlightwcx (dawn) — PR #8 & Issue #9 / #10\n"
+        "   状态核对、蜂窝制式分栏、_ID- 隐私脱敏、文件导出与离线复现反馈\n"
+        "5. @chengbaojian6676-arch — PR #5 & BaoJian-Cheng\n"
+        "   CUniq HK (45407) 与 Singtel 新加坡 (52501) 适配（原始资料源自 j6js/iOS-Carrier-Bundles）\n"
+        "6. @edwardluo2025-wq — Issue #6\n"
+        "   新加坡运营商适配需求与真机测试支持\n"
+        "7. 配置适配思路参考自 CarrierLab 等社区开源项目。\n\n"
         "声明日期：2026年12月30日";
     [self.navigationController pushViewController:[[TextDetailViewController alloc] initWithTitle:@"开源协议与版权声明" reportText:notice] animated:YES];
 }

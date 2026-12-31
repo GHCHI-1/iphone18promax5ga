@@ -57,7 +57,7 @@ typedef void (^CBNProgressBlock)(NSInteger step, NSInteger total, NSString * _No
 
 
 
-/// 运营商类型归一化：cbn / cmcc / unicom / cuniq / hkroam / telecom / unknown
+/// 运营商类型归一化：cbn / cmcc / unicom / cuniq / singtel / hkroam / telecom / unknown
 - (NSString *)normalizeCarrierType:(nullable NSString *)type forSlot:(NSString *)slot;
 - (NSString *)carrierTitleForType:(NSString *)type;
 /// 运营商上下文：type, title, mccmnc, mccmncList, bundleName, bundlePath, bundleFound, simMCCMNC

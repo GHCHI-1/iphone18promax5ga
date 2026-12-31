@@ -26,7 +26,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
 - (NSDictionary *)verifyBundledAssets {
     NSUInteger okCnt = 0, failCnt = 0;
     NSMutableArray<NSString *> *failLines = [NSMutableArray array];
-    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"telecom"]) {
+    for (NSString *ct in @[@"cbn", @"cmcc", @"unicom", @"cuniq", @"singtel", @"telecom"]) {
         for (NSDictionary *item in [self bundledAssetsSpecForCarrierType:ct]) {
             NSString *ae = nil;
             if (SA_LoadAndVerifyBundledAsset(item[@"src"], item[@"sha"], &ae)) {
@@ -38,7 +38,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
         }
     }
     NSString *summary = (failCnt == 0)
-        ? [NSString stringWithFormat:@"安装包自检通过 ✅\n五家共 %lu 项内置官方素材全部完整且 SHA-256 一致。", (unsigned long)okCnt]
+        ? [NSString stringWithFormat:@"安装包自检通过 ✅\n六家共 %lu 项内置官方素材全部完整且 SHA-256 一致。", (unsigned long)okCnt]
         : [NSString stringWithFormat:@"检测到 %lu 项内置素材异常 ❌（通过 %lu 项）：\n%@",
            (unsigned long)failCnt, (unsigned long)okCnt, [failLines componentsJoinedByString:@"\n"]];
     return @{@"ok": @(failCnt == 0), @"passed": @(okCnt), @"failed": @(failCnt), @"errors": failLines, @"summary": summary};
@@ -130,7 +130,7 @@ static NSString * const kSAUsbDoneNotif = @"CBN5GSAUsbTaskDone";
             NSString *slot = [task[@"slot"] isKindOfClass:[NSString class]] ? task[@"slot"] : @"1";
             if (![@[@"1", @"2"] containsObject:slot]) slot = nil;
             NSString *ct = [task[@"carrier_type"] isKindOfClass:[NSString class]] ? task[@"carrier_type"] : nil;
-            NSSet *validCarriers = [NSSet setWithArray:@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"hkroam", @"telecom"]];
+            NSSet *validCarriers = [NSSet setWithArray:@[@"cbn", @"cmcc", @"unicom", @"cuniq", @"singtel", @"hkroam", @"telecom"]];
             BOOL ctOK = (!ct.length || [validCarriers containsObject:ct]);
 
             // 消费即移除 task.json：避免 App 重启后重复执行旧的 install/restore 指令

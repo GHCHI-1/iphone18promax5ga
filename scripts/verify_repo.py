@@ -63,24 +63,25 @@ def check_plists() -> None:
 
 def check_carrier_invariants() -> None:
     expected = {
-        "cbn_official_base.plist": None,
-        "cbn_73_fallback.plist": None,
-        "cmcc_official_742_clean.plist": None,
-        "cmcc_official_base.plist": None,
-        "cuniq_official_742_clean.plist": None,
-        "unicom_official_742_clean.plist": None,
-        "unicom_official_base.plist": None,
-        "telecom_official_742_clean.plist": "ims.mnc011.mcc460.3gppnetwork.org",
-        "telecom_official_base.plist": None,
+        "cbn_official_base.plist": (None, "NRCA"),
+        "cbn_73_fallback.plist": (None, "NRCA"),
+        "cmcc_official_742_clean.plist": (None, "NRCA"),
+        "cmcc_official_base.plist": (None, "NRCA"),
+        "cuniq_official_742_clean.plist": (None, "NRCA"),
+        "singtel_official_742_clean.plist": (None, "NRPlus"),
+        "unicom_official_742_clean.plist": (None, "NRCA"),
+        "unicom_official_base.plist": (None, "NRCA"),
+        "telecom_official_742_clean.plist": ("ims.mnc011.mcc460.3gppnetwork.org", "NRCA"),
+        "telecom_official_base.plist": (None, "NRCA"),
     }
-    for fn, exp_sim in expected.items():
+    for fn, (exp_sim, exp_ind) in expected.items():
         with open(os.path.join(RES_DIR, fn), "rb") as fp:
             d = plistlib.load(fp)
         assert d.get("Show5GStandaloneSwitch") is True, f"{fn}: Show5GStandaloneSwitch != True"
         assert d.get("Enable5GStandaloneByDefault") is True, f"{fn}: Enable5GStandaloneByDefault != True"
         assert d.get("ShowVoNRSwitch") is True, f"{fn}: ShowVoNRSwitch != True"
         assert d.get("SupportsVoNR") is True, f"{fn}: SupportsVoNR != True"
-        assert d.get("DataIndicatorOverrideForNRMmwave") == "NRCA", f"{fn}: NRCA != 'NRCA'"
+        assert d.get("DataIndicatorOverrideForNRMmwave") == exp_ind, f"{fn}: indicator != {exp_ind!r}"
         got_sim = (d.get("IMSConfig", {}).get("SIM") or {}).get("CarrierDomain")
         assert got_sim == exp_sim, f"{fn}: IMSConfig.SIM.CarrierDomain={got_sim!r}, expected {exp_sim!r}"
 
@@ -89,7 +90,7 @@ def check_carrier_invariants() -> None:
     ims_keys = set(cbn.get("IMSConfig", {}).keys())
     required_cbn_ims = {"ConferenceCalling", "Media", "SMS", "Signaling", "Voice", "XCAP"}
     assert required_cbn_ims.issubset(ims_keys), f"cbn_official_base.plist missing IMSConfig keys: {required_cbn_ims - ims_keys}"
-    print("[OK] Verified 9 overlay bases (SA=True, VoNR=True, NRCA=NRCA, IMSConfig.SIM exact, CBN IMSConfig complete)")
+    print(f"[OK] Verified {len(expected)} overlay bases (SA=True, VoNR=True, indicator exact, IMSConfig.SIM exact, CBN IMSConfig complete)")
 
 
 def check_objc_and_sha_pins() -> None:
