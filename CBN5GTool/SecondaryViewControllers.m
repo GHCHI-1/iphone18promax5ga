@@ -231,7 +231,7 @@
                     @"color": [UIColor systemIndigoColor],
                     @"actionTitle": @"",
                     @"actionKind": @"",
-                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或切 eSIM 时，先回本 App 主页关闭「目录防回写锁」开关（自动解锁为 0755，不会删除已写配置），操作完再重新开启即可；如需彻底回退，再对那张卡点「恢复配置」。"
+                    @"body": @"# 卡贴菜单改不动配置\n\n## 原因\n开启 5G/5GA 后会给运营商目录加防回写锁（0555 + uchg），防止系统后台把 5GA 参数覆盖。\n\n## 操作顺序\n需要进卡贴菜单切换运营商或换卡（含 eSIM）时，先回本 App 主页关闭「目录防回写锁」开关（自动解锁为 0755，不会删除已写配置），操作完再重新开启即可；如需彻底回退，再对那张卡点「恢复配置」。"
                 }
             ]
         },
@@ -661,26 +661,38 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
     SA_GlassCard *usbCard = [[SA_GlassCard alloc] initWithRadius:14.0 interactive:YES];
     usbCard.translatesAutoresizingMaskIntoConstraints = NO;
     UILabel *usbTitle = MKLabel(@"USB 调试通道（task.json）", 13, UIFontWeightSemibold, CBNInk());
+    usbTitle.numberOfLines = 1;
+    usbTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    [usbTitle setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UILabel *usbSub = MKLabel(@"默认关闭 · 开启后允许数据线写入指令", 11, UIFontWeightRegular, CBNSub());
+    usbSub.numberOfLines = 1;
+    usbSub.lineBreakMode = NSLineBreakByTruncatingTail;
+    [usbSub setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     UIStackView *usbText = [[UIStackView alloc] initWithArrangedSubviews:@[usbTitle, usbSub]];
     usbText.axis = UILayoutConstraintAxisVertical;
     usbText.spacing = 1;
-    usbText.translatesAutoresizingMaskIntoConstraints = NO;
+    [usbText setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [usbText setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
     _usbSwitch = [[UISwitch alloc] init];
     _usbSwitch.onTintColor = CBNBlue();
     _usbSwitch.on = [NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"];
     _usbSwitch.accessibilityLabel = @"USB 调试通道";
+    [_usbSwitch setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [_usbSwitch setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [_usbSwitch addTarget:self action:@selector(onToggleUsbSwitch:) forControlEvents:UIControlEventValueChanged];
-    _usbSwitch.translatesAutoresizingMaskIntoConstraints = NO;
-    [usbCard.contentView addSubview:usbText];
-    [usbCard.contentView addSubview:_usbSwitch];
+    UIStackView *usbRow = [[UIStackView alloc] initWithArrangedSubviews:@[usbText, _usbSwitch]];
+    usbRow.axis = UILayoutConstraintAxisHorizontal;
+    usbRow.alignment = UIStackViewAlignmentCenter;
+    usbRow.spacing = 10;
+    usbRow.layoutMargins = UIEdgeInsetsMake(8, 12, 8, 12);
+    usbRow.layoutMarginsRelativeArrangement = YES;
+    usbRow.translatesAutoresizingMaskIntoConstraints = NO;
+    [usbCard.contentView addSubview:usbRow];
     [NSLayoutConstraint activateConstraints:@[
-        [usbText.leadingAnchor constraintEqualToAnchor:usbCard.contentView.leadingAnchor constant:12],
-        [usbText.topAnchor constraintEqualToAnchor:usbCard.contentView.topAnchor constant:8],
-        [usbText.bottomAnchor constraintEqualToAnchor:usbCard.contentView.bottomAnchor constant:-8],
-        [usbText.trailingAnchor constraintLessThanOrEqualToAnchor:_usbSwitch.leadingAnchor constant:-10],
-        [_usbSwitch.trailingAnchor constraintEqualToAnchor:usbCard.contentView.trailingAnchor constant:-12],
-        [_usbSwitch.centerYAnchor constraintEqualToAnchor:usbCard.contentView.centerYAnchor]
+        [usbRow.topAnchor constraintEqualToAnchor:usbCard.contentView.topAnchor],
+        [usbRow.bottomAnchor constraintEqualToAnchor:usbCard.contentView.bottomAnchor],
+        [usbRow.leadingAnchor constraintEqualToAnchor:usbCard.contentView.leadingAnchor],
+        [usbRow.trailingAnchor constraintEqualToAnchor:usbCard.contentView.trailingAnchor]
     ]];
 
     for (UIView *v in @[_seg, _metaLabel, row, usbCard]) [topWrap addSubview:v];
@@ -729,6 +741,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    _usbSwitch.on = [NSUserDefaults.standardUserDefaults boolForKey:@"usb_automation_enabled"];
     [self reloadCurrentLogForce:YES];
     [_timer invalidate];
     __weak typeof(self) ws = self;
@@ -824,8 +837,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         NSString *raw = SA_ReadFileTailUTF8(path, 256 * 1024, &sz, NULL, &trunc);
         if (!raw.length) {
             raw = (idx == 0)
-                ? @"（暂无一屏摘要，点上方「体检」即可自动生成，发微信 / 酷安不截断）"
-                : @"（暂无内容，执行一次操作或点「体检」后这里会有记录）";
+                ? @"（暂无一屏摘要，点上方「运行体检」即可自动生成，发微信 / 酷安不截断）"
+                : @"（暂无内容，执行一次操作或点「运行体检」后这里会有记录）";
         } else if (trunc) {
             raw = [@"（文件较大，仅预览末尾 256 KB；点右上角分享可导出完整文件）\n\n" stringByAppendingString:raw];
         }
@@ -1484,7 +1497,7 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
         return;
     }
     UIAlertController *sheet = [UIAlertController alertControllerWithTitle:@"官方纯净底稿（兜底）"
-                                                                  message:@"旧版基线被 1.3.4～1.3.9 或其他工具污染时使用。不依赖历史备份，写回官方 74.0.2 原生参数。"
+                                                                  message:@"旧版基线被 1.3.4～1.3.9 或其他工具污染时使用。不依赖历史备份，写回对应官方原生参数（大陆 / CUniq 74.0.2 · Singtel 74.0）。"
                                                            preferredStyle:UIAlertControllerStyleActionSheet];
     __weak typeof(self) ws = self;
     for (NSString *sl in @[@"1", @"2"]) {
@@ -1536,8 +1549,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
 - (void)confirmOfficialFallbackForCarrierType:(NSString *)cType slot:(nullable NSString *)slot title:(NSString *)title deepReset:(BOOL)deep {
     NSString *head = deep ? [NSString stringWithFormat:@"强力重置「%@」？", title] : [NSString stringWithFormat:@"常规还原「%@」？", title];
     NSString *msg = deep
-        ? @"执行前会自动保存安全点。将先写回官方 74.0.2 参数、解锁目录，再清除本工具自建的 PRI 目录与失效/自建 prefs 软链。\n\n美版有锁卡贴机慎用（若卡贴失效需进卡贴菜单重刷）。完成后需【手动关机再开机】。"
-        : @"执行前会自动保存安全点（可随时反悔）。还原后将写回官方 74.0.2 参数、归位被误指到自建目录的软链并解锁目录（保留卡贴原有其它软链）。\n\n完成后需【手动关机再开机】生效。";
+        ? @"执行前会自动保存安全点。将先写回对应官方原生参数（大陆 / CUniq 74.0.2 · Singtel 74.0）、解锁目录，再清除本工具自建的 PRI 目录与失效/自建 prefs 软链。\n\n美版有锁卡贴机慎用（若卡贴失效需进卡贴菜单重刷）。完成后需【手动关机等屏幕全黑约 10 秒再开机】。"
+        : @"执行前会自动保存安全点（可随时反悔）。还原后将写回对应官方原生参数（大陆 / CUniq 74.0.2 · Singtel 74.0）、归位被误指到自建目录的软链并解锁目录（保留卡贴原有其它软链）。\n\n完成后需【手动关机等屏幕全黑约 10 秒再开机】生效。";
     UIAlertController *a = [UIAlertController alertControllerWithTitle:head message:msg preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
@@ -1578,8 +1591,8 @@ static NSString *SA_ReadFileTailUTF8(NSString *path, unsigned long long maxBytes
             if (ok) {
                 NSString *okTitle = deep ? @"强力重置完成 ✅" : @"官方兜底恢复完成 ✅";
                 NSString *okMsg = deep
-                    ? [NSString stringWithFormat:@"已完成「%@」强力重置并保存安全点。\n\n请【手动关机再开机】，让系统重建配置后再决定是否重开 5G/5GA。", title]
-                    : [NSString stringWithFormat:@"已将「%@」还原为官方 74.0.2 原生参数并解锁目录（已保存安全点）。\n\n请【手动关机再开机】生效；如需重开 5G/5GA，重启后再点「开启 5G/5GA」。", title];
+                    ? [NSString stringWithFormat:@"已完成「%@」强力重置并保存安全点。\n\n请【手动关机等屏幕全黑约 10 秒再开机】，让系统重建配置后再决定是否重开 5G/5GA。", title]
+                    : [NSString stringWithFormat:@"已将「%@」还原为对应官方原生参数并解锁目录（已保存安全点）。\n\n请【手动关机等屏幕全黑约 10 秒再开机】生效；如需重开 5G/5GA，重启后再点「开启 5G/5GA」。", title];
                 [s showSimpleAlert:okTitle msg:okMsg];
             } else {
                 [s showSimpleAlert:(cancelled ? @"已取消" : (deep ? @"强力重置未完成" : @"官方兜底恢复未完成")) msg:(err.localizedDescription ?: @"未知错误")];

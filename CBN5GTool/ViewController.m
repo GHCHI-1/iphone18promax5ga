@@ -40,6 +40,8 @@
 @property (nonatomic, strong) UIProgressView *progressView;
 @property (nonatomic, strong) UILabel *progressLabel;
 @property (nonatomic, strong) UIButton *cancelBtn;
+@property (nonatomic, copy) NSString *changeMenuKey;
+@property (nonatomic, copy) NSString *plmnMenuKey;
 @end
 @implementation SimCardBox
 @end
@@ -385,6 +387,7 @@
     chg.menu = [self carrierMenuForSlot:slot];
     chg.translatesAutoresizingMaskIntoConstraints = NO;
     box.changeBtn = chg;
+    box.changeMenuKey = [self menuKeyForSlot:slot];
 
     for (UIView *v in @[slotPill, titleL, chg]) [headRow addSubview:v];
     [NSLayoutConstraint activateConstraints:@[
@@ -645,8 +648,15 @@
         applyText();
     }
 
-    b.changeBtn.menu = [self carrierMenuForSlot:slot];
-    [self updatePLMNPillForBox:b slot:slot];
+    NSString *newChangeKey = [self menuKeyForSlot:slot];
+    if (!b.changeBtn.isHeld && ![newChangeKey isEqualToString:b.changeMenuKey]) {
+        b.changeBtn.menu = [self carrierMenuForSlot:slot];
+        b.changeMenuKey = newChangeKey;
+    }
+    NSString *newPlmnKey = [self plmnKeyForSlot:slot];
+    if (!b.plmnBtn.isHeld && ![newPlmnKey isEqualToString:b.plmnMenuKey]) {
+        [self updatePLMNPillForBox:b slot:slot];
+    }
 
     NSString *ovVer = [st[@"ov_version"] isKindOfClass:[NSString class]] ? st[@"ov_version"] : @"";
     NSString *simMc = st[@"sim_mccmnc"] ?: @"";
@@ -696,16 +706,20 @@
             [sub appendString:@"未读到 SIM 码可点「更改」"];
         }
     }
-    NSString *plmnPref = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
-    if (plmnPref.length == 5) {
-        NSInteger v = plmnPref.integerValue;
-        if ((v >= 46000 && v <= 46020 && [plmnPref hasPrefix:@"46"]) || [plmnPref isEqualToString:@"45407"] || [plmnPref isEqualToString:@"52501"]) {
-            if (sub.length) [sub appendString:@" · "];
-            [sub appendFormat:@"PLMN %@", plmnPref];
-        }
-    }
-    b.subStatusLabel.text = sub;
+    if (![b.subStatusLabel.text isEqualToString:sub]) b.subStatusLabel.text = sub;
     b.subStatusLabel.hidden = NO;
+}
+
+- (NSString *)plmnKeyForSlot:(NSString *)slot {
+    NSString *manualNow = [self manualTypeForSlot:slot] ?: @"";
+    NSString *cType = [eng normalizeCarrierType:(manualNow.length ? manualNow : nil) forSlot:slot];
+    NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
+    return [NSString stringWithFormat:@"%@|%@|%@", manualNow, cType, curPlmn];
+}
+
+- (NSString *)menuKeyForSlot:(NSString *)slot {
+    NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
+    return [NSString stringWithFormat:@"%@|%@", [self plmnKeyForSlot:slot], curIcon];
 }
 
 - (void)updatePLMNPillForBox:(SimCardBox *)box slot:(NSString *)slot {
@@ -727,6 +741,7 @@
     };
     box.plmnBtn.configuration = cfg;
     box.plmnBtn.menu = [self plmnMenuForSlot:slot];
+    box.plmnMenuKey = [self plmnKeyForSlot:slot];
     box.plmnBtn.accessibilityLabel = [NSString stringWithFormat:@"卡 %@ PLMN 归属域，当前%@", slot, isAuto ? @"自动" : curPlmn];
 }
 
@@ -801,8 +816,12 @@
                 [s setManualType:ctRef forSlot:slot];
             }
             [[NSUserDefaults standardUserDefaults] synchronize];
-            [s updatePLMNPillForBox:[s boxForSlot:slot] slot:slot];
-            [s boxForSlot:slot].changeBtn.menu = [s carrierMenuForSlot:slot];
+            SimCardBox *curBox = [s boxForSlot:slot];
+            curBox.changeMenuKey = nil;
+            curBox.plmnMenuKey = nil;
+            [s updatePLMNPillForBox:curBox slot:slot];
+            curBox.changeBtn.menu = [s carrierMenuForSlot:slot];
+            curBox.changeMenuKey = [s menuKeyForSlot:slot];
             dispatch_async(s->workQueue, ^{
                 ViewController *s2 = ws;
                 if (s2) [s2 refreshBothSlotsReadOnly];
@@ -838,6 +857,9 @@
             ViewController *s = ws;
             if (!s) return;
             [s setManualType:(val.length ? val : nil) forSlot:slot];
+            SimCardBox *curBox = [s boxForSlot:slot];
+            curBox.changeMenuKey = nil;
+            curBox.plmnMenuKey = nil;
             dispatch_async(s->workQueue, ^{
                 ViewController *s2 = ws;
                 if (s2) [s2 refreshBothSlotsReadOnly];
@@ -859,6 +881,9 @@
             ViewController *s = ws;
             if (!s) return;
             [s setManualType:val forSlot:slot];
+            SimCardBox *curBox = [s boxForSlot:slot];
+            curBox.changeMenuKey = nil;
+            curBox.plmnMenuKey = nil;
             dispatch_async(s->workQueue, ^{
                 ViewController *s2 = ws;
                 if (s2) [s2 refreshBothSlotsReadOnly];
@@ -873,7 +898,7 @@
     UIMenu *plmnMenu = [self plmnMenuForSlot:slot];
     NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
     NSArray *iconPairs = @[
-        @[@"5GA（默认）", @"NRCA"],
+        @[@"5GA（Singtel 默认 5G+）", @"NRCA"],
         @[@"5G+", @"NRPlus"],
         @[@"5G UC", @"NRUC"],
         @[@"5G UW", @"NRUWB"]
@@ -885,8 +910,11 @@
             [NSUserDefaults.standardUserDefaults setObject:ival forKey:@"nr_icon_pref"];
             ViewController *s = ws;
             if (s) {
-                s->_box1.changeBtn.menu = [s carrierMenuForSlot:@"1"];
-                s->_box2.changeBtn.menu = [s carrierMenuForSlot:@"2"];
+                for (NSString *sl in @[@"1", @"2"]) {
+                    SimCardBox *bx = [s boxForSlot:sl];
+                    bx.changeMenuKey = [s menuKeyForSlot:sl];
+                    bx.changeBtn.menu = [s carrierMenuForSlot:sl];
+                }
                 [s showAlert:@"5G 图标偏好已保存" msg:[NSString stringWithFormat:@"下次点「开启 5G/5GA」重新写入并关机重启后，状态栏将优先使用「%@」。", ititle]];
             }
         }];
@@ -1629,7 +1657,7 @@
     UISwitch *sw = nil;
     UIView *row = [self buildSwitchRowWithIcon:@"lock.shield.fill" color:CBNGreen()
                                          title:@"目录防回写锁"
-                                      subtitle:@"切 eSIM 或进卡贴菜单前关闭"
+                                      subtitle:@"锁定保护配置 · 换卡或改卡贴前关闭"
                                         subOut:&sub switchOut:&sw action:@selector(onToggleDirLock:)];
     _dirLockSubLabel = sub;
     _dirLockSwitch = sw;
@@ -1640,7 +1668,7 @@
     UISwitch *sw = nil;
     UIView *row = [self buildSwitchRowWithIcon:@"wifi" color:CBNBlue()
                                          title:@"连 Wi-Fi 保持 5G SA"
-                                      subtitle:@"实验 · 重开生效（漫游默认开）"
+                                      subtitle:@"实验 · 重新点「开启 5G/5GA」生效（漫游默认开）"
                                         subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
     sw.on = [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
     _wifiSASwitch = sw;
@@ -1654,12 +1682,13 @@
     BOOL allLocked = [ls[@"allLocked"] boolValue];
     NSInteger lc = [ls[@"lockedCount"] integerValue];
     NSInteger tot = [ls[@"total"] integerValue];
-    [_dirLockSwitch setOn:allLocked animated:YES];
-    _dirLockSubLabel.text = !readable
-        ? @"待授权读取 · 切 eSIM 前可关闭"
+    if (_dirLockSwitch.isOn != allLocked) [_dirLockSwitch setOn:allLocked animated:YES];
+    NSString *dirTxt = !readable
+        ? @"待授权读取 · 换卡或改卡贴前关闭"
         : (allLocked
-            ? [NSString stringWithFormat:@"%ld/%ld 已锁定 · 切 eSIM 前关闭", (long)lc, (long)tot]
-            : [NSString stringWithFormat:@"%ld/%ld 锁定 · 已解锁可操作卡贴", (long)lc, (long)tot]);
+            ? [NSString stringWithFormat:@"%ld/%ld 已锁定 · 换卡或改卡贴前关闭", (long)lc, (long)tot]
+            : [NSString stringWithFormat:@"%ld/%ld 锁定 · 已解锁可换卡或改卡贴", (long)lc, (long)tot]);
+    if (![_dirLockSubLabel.text isEqualToString:dirTxt]) _dirLockSubLabel.text = dirTxt;
 }
 
 - (void)onToggleDirLock:(UISwitch *)sender {
