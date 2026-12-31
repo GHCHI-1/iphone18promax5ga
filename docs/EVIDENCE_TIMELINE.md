@@ -21,7 +21,8 @@
 
 | 版本 | 状态 | 源码提交时间（UTC+8） | Commit SHA | GitHub Release 发布时间（UTC+8） | 安装包名称 / 大小 | SHA-256 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **v1.4.7 (build 20)** | 正式 Release（最新，已热更新） | `2026-12-30 16:23:23` | [`ccfeb56`](https://github.com/biglod/iphone18promax5ga/commit/ccfeb56) | `2026-12-30 13:43:14`（资产 `16:41:23` 替换） | `Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa`（`966,899` B） | `b0e651ff3f6e71c57640064d705e180a868fbb97fb303236f10f84e1e5594b97` |
+| **v1.5.0 (build 22)** | 正式 Release（最新） | `2026-12-31 13:36:37` | [`d62e6ae`](https://github.com/biglod/iphone18promax5ga/commit/d62e6ae) | `2026-12-31`（待填精确时间） | `Operator5GA_1.5.0_b22_sdk26.5_unsigned.ipa`（`1,024,454` B） | `0f4579849e39000e8c027babb41e2500170cfd215620233b4fbb067a83183bfc` |
+| **v1.4.7 (build 20)** | 正式 Release（已热更新） | `2026-12-30 16:23:23` | [`ccfeb56`](https://github.com/biglod/iphone18promax5ga/commit/ccfeb56) | `2026-12-30 13:43:14`（资产 `16:41:23` 替换） | `Operator5GA_1.4.7_b20_sdk26.5_unsigned.ipa`（`966,899` B） | `b0e651ff3f6e71c57640064d705e180a868fbb97fb303236f10f84e1e5594b97` |
 | **v1.4.5 (build 18)** | 正式 Release（已更新） | `2026-12-29 13:49:56` | [`e9f0d54`](https://github.com/biglod/iphone18promax5ga/commit/e9f0d546505a622f19295484b2ad63971d4c16b6) | `2026-12-29 11:27:34`（资产 `13:57:56` 替换） | `Operator5GA_1.4.5_b18_sdk26.5_unsigned.ipa`（`1,126,245` B） | `cb376b81e6a44996f504ee433153d90882c5232cd4d3a77bcf13924e24e30081` |
 | **v1.4.3 (build 17)** | 正式 Release | `2026-12-29 00:29:28` | [`d50f575`](https://github.com/biglod/iphone18promax5ga/commit/d50f5756eb9d959a15e9bc03250c7f4471219b56) | `2026-12-29 00:31:18` | `Operator5GA_1.4.3_b17_unsigned.ipa`（`613,722` B） | `b1bbfe17781cc3aa61fd66a3a82483801b67d0fd1f273e691e0e9cd1ee8d5609` |
 | **v1.4.2 (build 16)** | 正式 Release | `2026-12-28 17:27:12` | [`6c2dd48`](https://github.com/biglod/iphone18promax5ga/commit/6c2dd480ddbf78ff77520f8d93249b5eefa3094c) | `2026-12-28 21:00:24` | `Operator5GA_1.4.2_b16_unsigned.ipa`（`598,128` B） | `f6aacc402cc141c1be51bb8ecb17906e82fb579d2dad379dc92cbf8093eae18d` |
@@ -34,7 +35,7 @@
 
 > 注：`v1.3.1` 与 `v1.3.2` 保留为原始 Git 源码提交记录，未补打伪造日期的历史 Tag。
 
-## 3. 完整提交历史（按时间正序，截至 `ccfeb56`）
+## 3. 完整提交历史（按时间正序，截至 `d62e6ae`）
 
 | # | 提交时间（UTC+8） | Commit | 作者 | 摘要 |
 | --- | --- | --- | --- | --- |
@@ -89,6 +90,20 @@
 | 49 | `2026-12-30 13:42:55` | `3d7a159` | `biglod` | Merge remote-tracking branch 'origin/main' |
 | 50 | `2026-12-30 13:44:00` | `949e2b7` | `biglod` | docs: sync README and release timeline for v1.4.7 (build 20) Release |
 | 51 | `2026-12-30 16:23:23` | `ccfeb56` | `biglod` | fix(v1.4.7): keep known X80 models (iPhone19,3/18,x) out of legacy fallback mode |
+| 52 | `2026-12-30 16:42:08` | `1bb0ef4` | `biglod` | docs: sync v1.4.7 Release metadata after X80 hotfix asset replacement (ccfeb56) |
+| 53 | `2026-12-30 17:15:45` | `3d464fe` | `biglod` | docs: streamline README, add Issue feedback template, and sync AGENTS.md |
+| 54 | `2026-12-30 21:15:23` | `8017b12` | `biglod` | feat(v1.4.8): cherry-pick PR #8 and PR #5 fixes (active-link check, live RAT card, _ID- redaction, Files export, CUniq HK 45407) |
+| 55 | `2026-12-30 21:39:01` | `6e49312` | `biglod` | feat(v1.5.0): add HK/MO roaming 5G SA, manual dir lock switch, SA on Wi-Fi toggle, 5G icon menu, and contributor credits |
+| 56 | `2026-12-30 21:50:03` | `0907184` | `biglod` | fix(v1.5.0): reuse backupsRootDir and original_baseline full snapshot in installRoamingSAForSlot |
+| 57 | `2026-12-30 23:34:07` | `d5a6145` | `biglod` | fix(v1.5.0): fix Issue #9 (missing PRI version) and Issue #10 (dual-SIM alert wording) |
+| 58 | `2026-12-30 23:50:09` | `364f2f3` | `biglod` | fix(v1.5.0): resolve audit B1-B4 and Major #1-#13 findings |
+| 59 | `2026-12-30 23:54:26` | `d205d9b` | `biglod` | chore(assets): update WeChat donate QR code |
+| 60 | `2026-12-31 00:07:35` | `254013f` | `biglod` | fix(v1.5.0): round-2 closing fixes, USB debug switch, and copy polish |
+| 61 | `2026-12-31 00:09:18` | `299a4ff` | `biglod` | fix(v1.5.0): replace CGPointZero with CGPointMake(0, 0) to avoid CoreGraphics link |
+| 62 | `2026-12-31 12:40:12` | `fd9bf17` | `biglod` | feat(v1.5.0): add Singtel (52501) support and complete contributor credits |
+| 63 | `2026-12-31 12:53:32` | `e82233d` | `biglod` | feat(v1.5.0): add legacy Qualcomm full-mode opt-in and 1-tap PLMN pill |
+| 64 | `2026-12-31 13:06:15` | `a5b8f1e` | `biglod` | fix(ui): group homepage cards, merge device/radio bar, align PLMN link, and fix clipped UISwitch |
+| 65 | `2026-12-31 13:36:37` | `d62e6ae` | `biglod` | fix(v1.5.0): menu scroll cache, round-3 safety hardening, and copy polish |
 
 ## 4. 可核验的内嵌版权标识（自 `a2207fb` / `v1.4.2` 起）
 

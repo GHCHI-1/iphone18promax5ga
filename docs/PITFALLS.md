@@ -72,3 +72,10 @@
 ## 14. 卡贴自定义长文件名导致 `carrierTypeForSlotAuto:` 误判 `unknown`
 - **现象**：用户体检报告中 `carrierName`、`SIM MCCMNC` 均为空，`com.apple.carrier_2.plist` 指向卡贴自定义包 `device+carrier+46011<IMSI后缀>_ID-<ICCID>_ID-.bundle+V64+73.0.plist`（而 `com.apple.operator_2.plist` 仍指 `46011+V64+72.0.1.plist`）。旧正则 `device\+carrier\+([0-9]{5,6})\+` 要求 5～6 位数字后紧跟 `+`，导致识别失败。
 - **修复**：`carrierTypeForSlotAuto:` 放宽正则为 `device\+carrier\+([0-9]{5})`，依次兜底读取 `carrier`/`operator` 软链与 `Operator`/`Carrier` BundleLinks 软链前缀；共享 Overlay 判断封装为 `SA_OverlayNameMatchesMCC` 同步兼容卡贴 `_ID-` 长文件名。
+
+## 15. `v1.5.0` 链接、`UISwitch` 裁切、菜单回顶与多地区运营商隔离
+- **`CGPointZero` 链接 `CoreGraphics` 报错**：`SecondaryViewControllers.m` 偶现 `CGPointZero` 导致 `macos-26` 链接 `_CGPointZero` 失败；改用 `CGPointMake(0, 0)` 并在 `verify_repo.py` 新增 `CGPointZero`/`CGSizeZero`/`CGRectZero` 拦截。
+- **3s 定时刷新重置打开中的 `UIButton.menu`**：每次刷新重赋 `changeBtn.menu` 会把展开滚动的菜单拉回顶部；`SimCardBox` 增加 `changeMenuKey` / `plmnMenuKey` 缓存与 `!isHeld` 保护。
+- **长副标题将 `UISwitch` 挤出卡片边界**：约束写法易压缩右侧开关；统一改为横向 `UIStackView`（图标与 `UISwitch` 设 `Required` hugging/compression，文本栈设 `DefaultLow`）。
+- **多地区载体差异隔离与老高通性能取舍**：CUniq HK（`45407`）独立 `0.1.161` PRI 与 `unicom_hk` 关键词防与大陆联通串包；Singtel（`52501`）仅处理 `74.0` Overlay 且保留官方 `5G+` 标识；港澳漫游 `hkroam` 禁入兜底与 `CarrierLab.bundle` 并动态读取 `NonPublicNetwork.bundle`。老高通 `14/15/16` 默认兼容模式补齐 `Show5GSwitch` / `Enable5GAutoByDefault`，仅允许主动选择实验性全量模式（`!priExplicitUnknownNonX80`）。
+- **复制粘贴校验变量遗漏**：`restoreFromSnapshotDirUnlocked:` 预校验循环曾误用仅存在于 `verifyBackupAtPath:` 的 `needSHA`/`mismatch`；提交前 `git diff` 审查拦截并改为 `dict == mLinks` 与错误码 `1005` 提前返回。
