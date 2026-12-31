@@ -30,7 +30,7 @@ App 主页顶部「机型模式胶囊」会自动检测并匹配以下三档（�
 
 当前推荐版本：**`v1.5.0 (build 22)`**（纯未签名 IPA，Xcode 26.6 + `iPhoneOS26.5.sdk` 编译，iOS 15.0+，已内置 `LICENSE` / `NOTICE.txt` / `STATEMENT.md`）：
 
-- **Release 页面**：[运营商5GA助手 v1.5.0 (build 22)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.5.0)（`2026-12-31` 发布）
+- **Release 页面**：[运营商5GA助手 v1.5.0 (build 22)](https://github.com/biglod/iphone18promax5ga/releases/tag/v1.5.0)（`2026-12-31 14:19:37 UTC+8` 发布）
 - **浏览器直链**：[Operator5GA_1.5.0_b22_sdk26.5_unsigned.ipa](https://github.com/biglod/iphone18promax5ga/releases/latest/download/Operator5GA_1.5.0_b22_sdk26.5_unsigned.ipa)
 - **文件大小 / SHA-256**：`1,024,454` 字节 / `0f4579849e39000e8c027babb41e2500170cfd215620233b4fbb067a83183bfc`
 - **CI 自动构建**：[GitHub Actions（Build Unsigned IPA）](https://github.com/biglod/iphone18promax5ga/actions/workflows/build-ipa.yml)
