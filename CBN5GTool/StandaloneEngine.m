@@ -973,6 +973,7 @@ static void SA_TrimLogFileTail(NSString *path, unsigned long long maxBytes, unsi
         @"mode": mode,
         @"compatible": @(compatible),
         @"canUseOfficialFallback": @(canFallback),
+        @"canForceFullMode": @(machineKnownLegacy && !machineExplicitlyBad),
         @"machine": machine,
         @"friendlyName": SA_FriendlyDeviceName(machine),
         @"boardHint": boardHint,
@@ -2598,6 +2599,8 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
     for (NSString *tp in targets) {
         if (!ok) break;
         NSMutableDictionary *fields = [@{
+            @"Show5GSwitch": @YES,
+            @"Enable5GAutoByDefault": @YES,
             @"Show5GStandaloneSwitch": @YES,
             @"Enable5GStandaloneByDefault": @YES,
             @"ShowVoNRSwitch": @YES,
@@ -2682,6 +2685,10 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
 }
 
 - (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type error:(NSError **)error {
+    return [self installForSlot:slot carrierType:type forceFullMode:NO error:error];
+}
+
+- (BOOL)installForSlot:(NSString *)slot carrierType:(NSString *)type forceFullMode:(BOOL)forceFull error:(NSError **)error {
     NSDictionary *compat = [self deviceCompatibilityWithGrant:YES];
     NSString *mode = compat[@"mode"] ?: @"blocked";
     if (![compat[@"compatible"] boolValue]) {
@@ -2692,7 +2699,17 @@ static BOOL SA_OverlayNameMatchesMCC(NSString *bn, NSString *mc) {
         return NO;
     }
     if ([mode isEqualToString:@"legacy_overlay_only"]) {
-        return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
+        if (!forceFull) {
+            return [self installLegacyOverlayOnlyForSlot:slot carrierType:type compat:compat error:error];
+        }
+        if (![compat[@"canForceFullMode"] boolValue]) {
+            NSString *msg = @"当前机型不在老高通全量模式实验白名单内，已保持安全拦截。";
+            [self log:@"❌ 全量模式拦截：%@", msg];
+            [self recordLastOperationSummary:@"开启 5G/5GA" slot:[self normalizeSlot:slot] carrierType:type ok:NO detail:msg];
+            if (error) *error = SA_MakeErrorCode(1010, msg);
+            return NO;
+        }
+        [self log:@"⚠️ 用户已确认在 %@ 上启用「全量模式（实验，同 v1.4.5）」：将写入官方 Overlay 与 PRI，写入前自动备份；若异常请点「恢复配置」。", compat[@"machine"] ?: @""];
     }
     NSString *preType = [[self carrierInfoForSlot:[self normalizeSlot:slot] forcedType:type] objectForKey:@"type"];
     if ([preType isEqualToString:@"hkroam"]) {

@@ -30,6 +30,7 @@
 @property (nonatomic, strong) UIView *cardView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UIButton *changeBtn;
+@property (nonatomic, strong) UIButton *plmnBtn;
 @property (nonatomic, strong) UIImageView *statusIcon;
 @property (nonatomic, strong) UILabel *statusLabel;
 @property (nonatomic, strong) UILabel *subStatusLabel;
@@ -435,9 +436,28 @@
     box.statusIcon = stIV;
 
     UILabel *stL = MKLabel(@"查询中…", 15, UIFontWeightSemibold, CBNSub());
+    stL.numberOfLines = 1;
+    stL.adjustsFontSizeToFitWidth = YES;
+    stL.minimumScaleFactor = 0.85;
     box.statusLabel = stL;
+
+    UIView *stSpacer = [[UIView alloc] init];
+    [stSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [stSpacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIButton *plmnBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+    plmnBtn.showsMenuAsPrimaryAction = YES;
+    plmnBtn.translatesAutoresizingMaskIntoConstraints = NO;
+    [plmnBtn.heightAnchor constraintGreaterThanOrEqualToConstant:26].active = YES;
+    [plmnBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [plmnBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    box.plmnBtn = plmnBtn;
+    [self updatePLMNPillForBox:box slot:slot];
+
     [stRow addArrangedSubview:stIV];
     [stRow addArrangedSubview:stL];
+    [stRow addArrangedSubview:stSpacer];
+    [stRow addArrangedSubview:plmnBtn];
 
     UIStackView *statusGroup = [[UIStackView alloc] initWithArrangedSubviews:@[stRow]];
     statusGroup.axis = UILayoutConstraintAxisVertical;
@@ -642,6 +662,7 @@
     }
 
     b.changeBtn.menu = [self carrierMenuForSlot:slot];
+    [self updatePLMNPillForBox:b slot:slot];
 
     NSString *ovVer = [st[@"ov_version"] isKindOfClass:[NSString class]] ? st[@"ov_version"] : @"";
     NSString *simMc = st[@"sim_mccmnc"] ?: @"";
@@ -703,57 +724,36 @@
     b.subStatusLabel.hidden = (sub.length == 0);
 }
 
-- (UIMenu *)carrierMenuForSlot:(NSString *)slot {
+- (void)updatePLMNPillForBox:(SimCardBox *)box slot:(NSString *)slot {
+    if (!box || !box.plmnBtn) return;
+    NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
+    BOOL isAuto = ![curPlmn length] || [curPlmn isEqualToString:@"auto"];
+    UIColor *fg = isAuto ? CBNSub() : CBNBlue();
+    UIColor *bg = isAuto ? [UIColor tertiarySystemFillColor] : [CBNBlue() colorWithAlphaComponent:0.14];
+    UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
+    cfg.title = [NSString stringWithFormat:@"PLMN %@", isAuto ? @"自动" : curPlmn];
+    cfg.baseForegroundColor = fg;
+    cfg.image = [UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8 weight:UIFontWeightBold]];
+    cfg.imagePlacement = NSDirectionalRectEdgeTrailing;
+    cfg.imagePadding = 2.5;
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(4, 8, 4, 7);
+    cfg.background.backgroundColor = bg;
+    cfg.background.cornerRadius = 11.0;
+    cfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
+        out[NSFontAttributeName] = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+        return out;
+    };
+    box.plmnBtn.configuration = cfg;
+    box.plmnBtn.menu = [self plmnMenuForSlot:slot];
+    box.plmnBtn.accessibilityLabel = [NSString stringWithFormat:@"卡 %@ PLMN 归属域，当前%@", slot, isAuto ? @"自动" : curPlmn];
+}
+
+- (UIMenu *)plmnMenuForSlot:(NSString *)slot {
     NSString *manualNow = [self manualTypeForSlot:slot] ?: @"";
     NSString *cType = [eng normalizeCarrierType:(manualNow.length ? manualNow : nil) forSlot:slot];
     NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     __weak typeof(self) ws = self;
-
-    NSArray *mainlandPairs = @[
-        @[@"自动识别", @""],
-        @[@"中国移动", @"cmcc"],
-        @[@"中国联通", @"unicom"],
-        @[@"中国电信", @"telecom"],
-        @[@"中国广电", @"cbn"]
-    ];
-    NSMutableArray<UIAction *> *carrierActions = [NSMutableArray array];
-    for (NSArray *pair in mainlandPairs) {
-        NSString *title = pair[0], *val = pair[1];
-        UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
-            ViewController *s = ws;
-            if (!s) return;
-            [s setManualType:(val.length ? val : nil) forSlot:slot];
-            dispatch_async(s->workQueue, ^{
-                ViewController *s2 = ws;
-                if (s2) [s2 refreshBothSlotsReadOnly];
-            });
-        }];
-        act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [carrierActions addObject:act];
-    }
-
-    NSArray *hkPairs = @[
-        @[@"CUniq HK（45407）", @"cuniq", @"贡献：PR #5 · chengbaojian6676-arch"],
-        @[@"港澳漫游 5G SA（CMHK / CTM）", @"hkroam", @"方案致谢：taotao5/CarrierSA"],
-        @[@"Singtel 新加坡（52501）", @"singtel", @"贡献：chengbaojian6676-arch · 测试：edwardluo2025-wq"]
-    ];
-    NSMutableArray<UIAction *> *hkActions = [NSMutableArray array];
-    for (NSArray *pair in hkPairs) {
-        NSString *title = pair[0], *val = pair[1], *credit = pair[2];
-        UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
-            ViewController *s = ws;
-            if (!s) return;
-            [s setManualType:val forSlot:slot];
-            dispatch_async(s->workQueue, ^{
-                ViewController *s2 = ws;
-                if (s2) [s2 refreshBothSlotsReadOnly];
-            });
-        }];
-        act.subtitle = credit;
-        act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
-        [hkActions addObject:act];
-    }
-    UIMenu *hkGroup = [UIMenu menuWithTitle:@"港澳及海外运营商" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:hkActions];
 
     NSMutableArray *entries = [NSMutableArray array];
     if ([cType isEqualToString:@"unicom"]) {
@@ -820,22 +820,76 @@
                 [s setManualType:ctRef forSlot:slot];
             }
             [[NSUserDefaults standardUserDefaults] synchronize];
+            [s updatePLMNPillForBox:[s boxForSlot:slot] slot:slot];
+            [s boxForSlot:slot].changeBtn.menu = [s carrierMenuForSlot:slot];
             dispatch_async(s->workQueue, ^{
                 ViewController *s2 = ws;
                 if (s2) [s2 refreshBothSlotsReadOnly];
             });
             NSString *tipMsg = [val isEqualToString:@"auto"]
-                ? @"已恢复为「自动」归属域。若需要生效，请点「开启 5G/5GA」写入并关机重启。"
-                : [NSString stringWithFormat:@"已保存 PLMN %@ 并对齐 IMS 归属域。请点「开启 5G/5GA」写入并【手动关机再开机】测试。", val];
+                ? @"已恢复为「自动」归属域。若需要生效，请点「开启 5G/5GA」写入并关机等屏幕全黑约 10 秒再开机。"
+                : [NSString stringWithFormat:@"已保存 PLMN %@ 并对齐 IMS 归属域。请点「开启 5G/5GA」写入并【手动关机等屏幕全黑约 10 秒再开机】测试。", val];
             [s showAlert:@"PLMN 设置已保存" msg:tipMsg];
         }];
         act.state = [val isEqualToString:curPlmn] ? UIMenuElementStateOn : UIMenuElementStateOff;
         [plmnActions addObject:act];
     }
-
     UIImage *plmnIcon = [UIImage systemImageNamed:@"antenna.radiowaves.left.and.right"];
     NSString *plmnTitle = [NSString stringWithFormat:@"PLMN 归属域（%@）", [curPlmn isEqualToString:@"auto"] ? @"自动" : curPlmn];
-    UIMenu *plmnMenu = [UIMenu menuWithTitle:plmnTitle image:plmnIcon identifier:nil options:0 children:plmnActions];
+    return [UIMenu menuWithTitle:plmnTitle image:plmnIcon identifier:nil options:0 children:plmnActions];
+}
+
+- (UIMenu *)carrierMenuForSlot:(NSString *)slot {
+    NSString *manualNow = [self manualTypeForSlot:slot] ?: @"";
+    __weak typeof(self) ws = self;
+
+    NSArray *mainlandPairs = @[
+        @[@"自动识别", @""],
+        @[@"中国移动", @"cmcc"],
+        @[@"中国联通", @"unicom"],
+        @[@"中国电信", @"telecom"],
+        @[@"中国广电", @"cbn"]
+    ];
+    NSMutableArray<UIAction *> *carrierActions = [NSMutableArray array];
+    for (NSArray *pair in mainlandPairs) {
+        NSString *title = pair[0], *val = pair[1];
+        UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
+            ViewController *s = ws;
+            if (!s) return;
+            [s setManualType:(val.length ? val : nil) forSlot:slot];
+            dispatch_async(s->workQueue, ^{
+                ViewController *s2 = ws;
+                if (s2) [s2 refreshBothSlotsReadOnly];
+            });
+        }];
+        act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [carrierActions addObject:act];
+    }
+
+    NSArray *hkPairs = @[
+        @[@"CUniq HK（45407）", @"cuniq", @"贡献：PR #5 · chengbaojian6676-arch"],
+        @[@"港澳漫游 5G SA（CMHK / CTM）", @"hkroam", @"方案致谢：taotao5/CarrierSA"],
+        @[@"Singtel 新加坡（52501）", @"singtel", @"贡献：chengbaojian6676-arch · 测试：edwardluo2025-wq"]
+    ];
+    NSMutableArray<UIAction *> *hkActions = [NSMutableArray array];
+    for (NSArray *pair in hkPairs) {
+        NSString *title = pair[0], *val = pair[1], *credit = pair[2];
+        UIAction *act = [UIAction actionWithTitle:title image:nil identifier:nil handler:^(__kindof UIAction * _) {
+            ViewController *s = ws;
+            if (!s) return;
+            [s setManualType:val forSlot:slot];
+            dispatch_async(s->workQueue, ^{
+                ViewController *s2 = ws;
+                if (s2) [s2 refreshBothSlotsReadOnly];
+            });
+        }];
+        act.subtitle = credit;
+        act.state = [manualNow isEqualToString:val] ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [hkActions addObject:act];
+    }
+    UIMenu *hkGroup = [UIMenu menuWithTitle:@"港澳及海外运营商" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:hkActions];
+
+    UIMenu *plmnMenu = [self plmnMenuForSlot:slot];
     NSString *curIcon = [NSUserDefaults.standardUserDefaults stringForKey:@"nr_icon_pref"] ?: @"NRCA";
     NSArray *iconPairs = @[
         @[@"5GA（默认）", @"NRCA"],
@@ -874,6 +928,7 @@
         b.installBtn.enabled = !busy;
         b.restoreBtn.enabled = !busy;
         b.changeBtn.enabled = !busy;
+        b.plmnBtn.enabled = !busy;
         if (!busy) {
             UIButtonConfiguration *icfg = b.installBtn.configuration;
             if (icfg.showsActivityIndicator) { icfg.showsActivityIndicator = NO; b.installBtn.configuration = icfg; }
@@ -945,21 +1000,29 @@
             ? [NSString stringWithFormat:@"老高通兼容模式 · 卡 %@（%@）", slot, title]
             : [NSString stringWithFormat:@"开启卡 %@（%@）5G/5GA？", slot, title]);
     NSString *legacyReason = compat[@"reason"] ?: [NSString stringWithFormat:@"老高通兼容模式（%@）：将保留本机原生 PRI 与软链不动，仅开启独立 5G / VoNR / 5GA 开关。", compat[@"machine"] ?: @"当前设备"];
+    BOOL canForceFull = (isLegacy && [compat[@"canForceFullMode"] boolValue]);
     NSString *baseMsg = isRoam
         ? [NSString stringWithFormat:@"将保留原卡 Overlay（VoLTE / IMS / APN 不变），挂载系统内置 NonPublicNetwork.bundle 高通 PRI 并开启 SA on Wi-Fi。%@\n\n提示：漫游 VoNR 开关仅作 SA on Wi-Fi 前置项，通话仍走原卡 VoLTE。完成后请【手动关机等屏幕全黑约 10 秒再开机】。", sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
-        : (isLegacy
-            ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
-            : (sameCarrier
-                ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"
-                : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"));
+        : (canForceFull
+            ? [NSString stringWithFormat:@"%@\n\n• 兼容模式（推荐）：保留原生 PRI 与软链，开启 5G / SA / VoNR / NRCA 开关。\n• 全量模式（实验，同 v1.4.5）：写入官方 Overlay 与 PRI，部分 14/15/16 实测速率更高，个别机型可能掉信号。%@\n\n写入前自动备份；完成后请【手动关机等屏幕全黑约 10 秒再开机】。若全量模式异常请点「恢复配置」还原快照。", legacyReason, sameCarrier ? @"\n\n两张卡同属该运营商，更改可能同时影响两条线路，请先核对。" : @""]
+            : (isLegacy
+                ? [NSString stringWithFormat:@"%@\n\n写入前自动备份；%@完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。如无信号请点「恢复配置」。", legacyReason, sameCarrier ? @"两张卡同属该运营商，更改可能同时影响两条线路。" : @""]
+                : (sameCarrier
+                    ? @"两张卡同属该运营商，更改可能同时影响两条线路，请先核对。写入前自动备份原配置；完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。"
+                    : @"写入前自动备份原配置，不改动另一张卡。完成后请【手动关机等屏幕全黑约 10 秒再开机】生效。")));
     NSString *alertMsg = prefWarn.length ? [NSString stringWithFormat:@"⚠️ %@\n\n%@", prefWarn, baseMsg] : baseMsg;
     UIAlertController *a = [UIAlertController alertControllerWithTitle:alertTitle
         message:alertMsg
         preferredStyle:UIAlertControllerStyleAlert];
     __weak typeof(self) ws = self;
-    [a addAction:[UIAlertAction actionWithTitle:(isLegacy ? @"兼容模式开启" : @"立即开启") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO];
+    [a addAction:[UIAlertAction actionWithTitle:(isLegacy ? @"兼容模式开启（推荐）" : @"立即开启") style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
+        if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO forceFull:NO];
     }]];
+    if (canForceFull) {
+        [a addAction:[UIAlertAction actionWithTitle:@"全量模式开启（实验，同 v1.4.5）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
+            if (ws) [ws runSlotOperation:slot isRestore:NO type:cType includeShared:NO forceFull:YES];
+        }]];
+    }
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
@@ -978,10 +1041,10 @@
             message:[NSString stringWithFormat:@"两张卡均使用「%@」，恢复可能影响另一条线路，请选择范围（恢复前自动保存安全点）。", title ?: @""]
             preferredStyle:UIAlertControllerStyleActionSheet];
         [sheet addAction:[UIAlertAction actionWithTitle:@"连同双卡共享配置一起恢复（推荐）" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES];
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:YES forceFull:NO];
         }]];
         [sheet addAction:[UIAlertAction actionWithTitle:@"仅还原当前卡软链" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _) {
-            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO];
+            if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO forceFull:NO];
         }]];
         [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
         sheet.popoverPresentationController.sourceView = sender;
@@ -993,13 +1056,13 @@
         message:[NSString stringWithFormat:@"只还原卡 %@（%@）的软链与配置，不回滚另一张卡（恢复前自动保存安全点）。完成后请【手动关机再开机】。", slot, title ?: @""]
         preferredStyle:UIAlertControllerStyleAlert];
     [a addAction:[UIAlertAction actionWithTitle:@"恢复本卡" style:UIAlertActionStyleDestructive handler:^(UIAlertAction * _) {
-        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO];
+        if (ws) [ws runSlotOperation:slot isRestore:YES type:cType includeShared:NO forceFull:NO];
     }]];
     [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:a animated:YES completion:nil];
 }
 
-- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType includeShared:(BOOL)includeShared {
+- (void)runSlotOperation:(NSString *)slot isRestore:(BOOL)isRestore type:(NSString *)cType includeShared:(BOOL)includeShared forceFull:(BOOL)forceFull {
     self.cancelAccessRequested = NO;
     self.inWritePhase = NO;
     [self setBusyUI:YES];
@@ -1076,7 +1139,7 @@
             NSError *err = nil;
             BOOL ok = isRestore
                 ? [engRef restoreForSlot:slot carrierType:cType includeSharedOverlay:includeShared error:&err]
-                : [engRef installForSlot:slot carrierType:cType error:&err];
+                : [engRef installForSlot:slot carrierType:cType forceFullMode:forceFull error:&err];
             NSString *reason = err.localizedDescription ?: @"";
 
             dispatch_async(dispatch_get_main_queue(), ^{
