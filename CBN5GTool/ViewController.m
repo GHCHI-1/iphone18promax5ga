@@ -205,10 +205,6 @@
     if (self.view.window) [self updateRadioLabel];
 }
 
-- (void)onOpenNetworkGuide {
-    [self openGuideTopic:@"no_5ga"];
-}
-
 - (void)startStatusTimer {
     if (_statusTimer) { [_statusTimer invalidate]; _statusTimer = nil; }
     __weak typeof(self) ws = self;
@@ -266,11 +262,11 @@
 
     _rootStack = [[UIStackView alloc] init];
     _rootStack.axis = UILayoutConstraintAxisVertical;
-    _rootStack.spacing = 14;
+    _rootStack.spacing = 12;
     _rootStack.translatesAutoresizingMaskIntoConstraints = NO;
     [_scrollView addSubview:_rootStack];
     [NSLayoutConstraint activateConstraints:@[
-        [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:14],
+        [_rootStack.topAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.topAnchor constant:8],
         [_rootStack.bottomAnchor constraintEqualToAnchor:_scrollView.contentLayoutGuide.bottomAnchor constant:-24],
         [_rootStack.leadingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.leadingAnchor constant:16],
         [_rootStack.trailingAnchor constraintEqualToAnchor:_scrollView.frameLayoutGuide.trailingAnchor constant:-16]
@@ -279,17 +275,6 @@
     UIView *devicePill = [self buildDeviceModePill];
     [_rootStack addArrangedSubview:devicePill];
     [self applyCompatInfo:[eng deviceCompatibilityInfo]];
-
-    UILabel *radioSub = nil;
-    UIView *radioCard = MKRowCard(@"antenna.radiowaves.left.and.right", CBNBlue(),
-                                  @"当前蜂窝制式（系统实时）",
-                                  @"读取中…",
-                                  &radioSub, self, @selector(onOpenNetworkGuide));
-    radioSub.numberOfLines = 0;
-    radioSub.textColor = CBNInk();
-    _radioLabel = radioSub;
-    radioCard.accessibilityHint = @"点击查看 4G、5G 与 5G-A 说明";
-    [_rootStack addArrangedSubview:radioCard];
     [self updateRadioLabel];
 
     _box1 = [self buildOneCardView:@"1"];
@@ -298,29 +283,26 @@
     [_rootStack addArrangedSubview:_box2.cardView];
 
     UILabel *bkSub = nil;
-    UIView *backupCard = MKRowCard(@"clock.arrow.circlepath", CBNBlue(),
-                                   @"安全备份与恢复",
-                                   @"手动备份 / 校验 / 兜底与强力重置",
-                                   &bkSub, self, @selector(onOpenBackups));
+    UIView *backupRow = [self makeNavRowWithIcon:@"clock.arrow.circlepath" color:CBNBlue()
+                                           title:@"安全备份与恢复"
+                                        subtitle:@"手动备份 / 校验 / 兜底与强力重置"
+                                          subOut:&bkSub action:@selector(onOpenBackups)];
     _backupSubLabel = bkSub;
-    [_rootStack addArrangedSubview:backupCard];
     [self refreshBackupCardSummary];
 
-    [_rootStack addArrangedSubview:[self buildDirLockToggleCard]];
-    [_rootStack addArrangedSubview:[self buildWiFiSAToggleCard]];
+    UIView *guideRow = [self makeNavRowWithIcon:@"book.closed.fill" color:[UIColor systemIndigoColor]
+                                          title:@"问题指南"
+                                       subtitle:@"掉 4G / 无 5GA / 无服务 / 通话排查"
+                                         subOut:NULL action:@selector(onOpenGuide)];
+    guideRow.accessibilityHint = @"点击查看常见问题与电话排查方法";
 
-    UIView *guideCard = MKRowCard(@"book.closed.fill", [UIColor systemIndigoColor],
-                                  @"问题指南",
-                                  @"掉 4G / 无 5GA / 无服务 / 通话排查",
-                                  NULL, self, @selector(onOpenGuide));
-    guideCard.accessibilityHint = @"点击查看常见问题与电话排查方法";
-    [_rootStack addArrangedSubview:guideCard];
+    UIView *donateRow = [self makeNavRowWithIcon:@"cup.and.saucer.fill" color:[UIColor systemOrangeColor]
+                                           title:@"赞赏支持"
+                                        subtitle:@"自愿请作者喝奶茶（支付宝 / 微信）"
+                                          subOut:NULL action:@selector(onOpenDonate)];
 
-    UIView *donateCard = MKRowCard(@"cup.and.saucer.fill", [UIColor systemOrangeColor],
-                                   @"赞赏支持",
-                                   @"自愿请作者喝奶茶（支付宝 / 微信）",
-                                   NULL, self, @selector(onOpenDonate));
-    [_rootStack addArrangedSubview:donateCard];
+    [_rootStack addArrangedSubview:[self makeGroupedCard:@[backupRow, guideRow, donateRow] interactive:YES]];
+    [_rootStack addArrangedSubview:[self makeGroupedCard:@[[self buildDirLockToggleRow], [self buildWiFiSAToggleRow]] interactive:NO]];
 
     UIView *sponsorCard = [self buildSponsorPosterCard];
     if (sponsorCard) [_rootStack addArrangedSubview:sponsorCard];
@@ -440,33 +422,35 @@
     stL.adjustsFontSizeToFitWidth = YES;
     stL.minimumScaleFactor = 0.85;
     box.statusLabel = stL;
+    [stRow addArrangedSubview:stIV];
+    [stRow addArrangedSubview:stL];
 
-    UIView *stSpacer = [[UIView alloc] init];
-    [stSpacer setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
-    [stSpacer setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *statusGroup = [[UIStackView alloc] initWithArrangedSubviews:@[stRow]];
+    statusGroup.axis = UILayoutConstraintAxisVertical;
+    statusGroup.spacing = 4;
+    statusGroup.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UILabel *subL = MKLabel(@"", 12, UIFontWeightRegular, CBNSub());
+    subL.numberOfLines = 2;
+    [subL setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [subL setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    box.subStatusLabel = subL;
 
     UIButton *plmnBtn = [UIButton buttonWithType:UIButtonTypeSystem];
     plmnBtn.showsMenuAsPrimaryAction = YES;
     plmnBtn.translatesAutoresizingMaskIntoConstraints = NO;
-    [plmnBtn.heightAnchor constraintGreaterThanOrEqualToConstant:26].active = YES;
     [plmnBtn setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [plmnBtn setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     box.plmnBtn = plmnBtn;
     [self updatePLMNPillForBox:box slot:slot];
 
-    [stRow addArrangedSubview:stIV];
-    [stRow addArrangedSubview:stL];
-    [stRow addArrangedSubview:stSpacer];
-    [stRow addArrangedSubview:plmnBtn];
+    UIStackView *subRow = [[UIStackView alloc] initWithArrangedSubviews:@[subL, plmnBtn]];
+    subRow.axis = UILayoutConstraintAxisHorizontal;
+    subRow.alignment = UIStackViewAlignmentCenter;
+    subRow.spacing = 8;
+    subRow.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIStackView *statusGroup = [[UIStackView alloc] initWithArrangedSubviews:@[stRow]];
-    statusGroup.axis = UILayoutConstraintAxisVertical;
-    statusGroup.spacing = 3;
-    statusGroup.translatesAutoresizingMaskIntoConstraints = NO;
-
-    UILabel *subL = MKLabel(@"", 12, UIFontWeightRegular, CBNSub());
-    box.subStatusLabel = subL;
-    [statusGroup addArrangedSubview:subL];
+    [statusGroup addArrangedSubview:subRow];
     [st addArrangedSubview:statusGroup];
 
     // 按钮行：iOS 26+ 原生 Liquid Glass 按钮，低版本回退 filled + tinted 胶囊
@@ -721,7 +705,7 @@
         }
     }
     b.subStatusLabel.text = sub;
-    b.subStatusLabel.hidden = (sub.length == 0);
+    b.subStatusLabel.hidden = NO;
 }
 
 - (void)updatePLMNPillForBox:(SimCardBox *)box slot:(NSString *)slot {
@@ -729,19 +713,16 @@
     NSString *curPlmn = [[NSUserDefaults standardUserDefaults] stringForKey:[NSString stringWithFormat:@"plmn_pref_%@", slot]] ?: @"auto";
     BOOL isAuto = ![curPlmn length] || [curPlmn isEqualToString:@"auto"];
     UIColor *fg = isAuto ? CBNSub() : CBNBlue();
-    UIColor *bg = isAuto ? [UIColor tertiarySystemFillColor] : [CBNBlue() colorWithAlphaComponent:0.14];
     UIButtonConfiguration *cfg = [UIButtonConfiguration plainButtonConfiguration];
     cfg.title = [NSString stringWithFormat:@"PLMN %@", isAuto ? @"自动" : curPlmn];
     cfg.baseForegroundColor = fg;
     cfg.image = [UIImage systemImageNamed:@"chevron.down" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:8 weight:UIFontWeightBold]];
     cfg.imagePlacement = NSDirectionalRectEdgeTrailing;
-    cfg.imagePadding = 2.5;
-    cfg.contentInsets = NSDirectionalEdgeInsetsMake(4, 8, 4, 7);
-    cfg.background.backgroundColor = bg;
-    cfg.background.cornerRadius = 11.0;
+    cfg.imagePadding = 3.0;
+    cfg.contentInsets = NSDirectionalEdgeInsetsMake(2, 4, 2, 0);
     cfg.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
         NSMutableDictionary *out = [incoming mutableCopy] ?: [NSMutableDictionary dictionary];
-        out[NSFontAttributeName] = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+        out[NSFontAttributeName] = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
         return out;
     };
     box.plmnBtn.configuration = cfg;
@@ -1230,6 +1211,10 @@
     iv.contentMode = UIViewContentModeScaleAspectFit;
     iv.userInteractionEnabled = NO;
     iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [iv.widthAnchor constraintEqualToConstant:18].active = YES;
+    [iv.heightAnchor constraintEqualToConstant:18].active = YES;
+    [iv setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [iv setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     _deviceIconView = iv;
 
     UILabel *lbl = MKLabel(@"正在检测机型…", 13, UIFontWeightSemibold, CBNInk());
@@ -1238,26 +1223,42 @@
     lbl.userInteractionEnabled = NO;
     _deviceModeLabel = lbl;
 
+    UILabel *radioSub = MKLabel(@"正在读取实时制式…", 11.5, UIFontWeightRegular, CBNSub());
+    radioSub.numberOfLines = 1;
+    radioSub.lineBreakMode = NSLineBreakByTruncatingTail;
+    radioSub.userInteractionEnabled = NO;
+    _radioLabel = radioSub;
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[lbl, radioSub]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    textSt.userInteractionEnabled = NO;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
     UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:11 weight:UIFontWeightSemibold];
     UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
     arrow.tintColor = [UIColor tertiaryLabelColor];
     arrow.contentMode = UIViewContentModeScaleAspectFit;
     arrow.userInteractionEnabled = NO;
     arrow.translatesAutoresizingMaskIntoConstraints = NO;
+    [arrow.widthAnchor constraintEqualToConstant:10].active = YES;
+    [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [arrow setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
-    for (UIView *v in @[iv, lbl, arrow]) [cv addSubview:v];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iv, textSt, arrow]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 10;
+    row.layoutMargins = UIEdgeInsetsMake(10, 14, 10, 14);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.userInteractionEnabled = NO;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [cv addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
-        [pill.heightAnchor constraintGreaterThanOrEqualToConstant:40],
-        [iv.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:14],
-        [iv.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
-        [iv.widthAnchor constraintEqualToConstant:17],
-        [iv.heightAnchor constraintEqualToConstant:17],
-        [lbl.leadingAnchor constraintEqualToAnchor:iv.trailingAnchor constant:8],
-        [lbl.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
-        [lbl.trailingAnchor constraintLessThanOrEqualToAnchor:arrow.leadingAnchor constant:-8],
-        [arrow.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-14],
-        [arrow.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
-        [arrow.widthAnchor constraintEqualToConstant:10]
+        [row.topAnchor constraintEqualToAnchor:cv.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor]
     ]];
 
     pill.userInteractionEnabled = YES;
@@ -1460,76 +1461,190 @@
     [self openGuideTopic:nil];
 }
 
-- (UIView *)buildSwitchCardWithIcon:(NSString *)sym color:(UIColor *)tint title:(NSString *)title subtitle:(NSString *)subtitle subOut:(UILabel **)subOut switchOut:(UISwitch **)swOut action:(SEL)action {
-    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:20.0 interactive:NO];
+- (UIView *)makeGroupedCard:(NSArray<UIView *> *)rows interactive:(BOOL)interactive {
+    SA_GlassCard *card = [[SA_GlassCard alloc] initWithRadius:22.0 interactive:interactive];
     card.translatesAutoresizingMaskIntoConstraints = NO;
-    UIView *cv = card.contentView;
+    UIStackView *st = [[UIStackView alloc] init];
+    st.axis = UILayoutConstraintAxisVertical;
+    st.alignment = UIStackViewAlignmentFill;
+    st.spacing = 0;
+    st.translatesAutoresizingMaskIntoConstraints = NO;
+    for (NSUInteger i = 0; i < rows.count; i++) {
+        [st addArrangedSubview:rows[i]];
+        if (i + 1 < rows.count) {
+            UIView *wrap = [[UIView alloc] init];
+            wrap.translatesAutoresizingMaskIntoConstraints = NO;
+            UIView *sep = [[UIView alloc] init];
+            sep.backgroundColor = [[UIColor separatorColor] colorWithAlphaComponent:0.45];
+            sep.translatesAutoresizingMaskIntoConstraints = NO;
+            [wrap addSubview:sep];
+            [NSLayoutConstraint activateConstraints:@[
+                [wrap.heightAnchor constraintEqualToConstant:0.5],
+                [sep.topAnchor constraintEqualToAnchor:wrap.topAnchor],
+                [sep.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor],
+                [sep.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:58],
+                [sep.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor]
+            ]];
+            [st addArrangedSubview:wrap];
+        }
+    }
+    [card.contentView addSubview:st];
+    [NSLayoutConstraint activateConstraints:@[
+        [st.topAnchor constraintEqualToAnchor:card.contentView.topAnchor],
+        [st.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor],
+        [st.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor],
+        [st.trailingAnchor constraintEqualToAnchor:card.contentView.trailingAnchor]
+    ]];
+    return card;
+}
 
+- (UIView *)makeRowIcon:(NSString *)sym color:(UIColor *)tint {
     UIView *iconBg = [[UIView alloc] init];
     iconBg.backgroundColor = [tint colorWithAlphaComponent:0.16];
-    SA_ApplySquircle(iconBg, 10.0);
+    SA_ApplySquircle(iconBg, 9.0);
+    iconBg.userInteractionEnabled = NO;
     iconBg.translatesAutoresizingMaskIntoConstraints = NO;
-    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIFontWeightSemibold];
+    UIImageSymbolConfiguration *ic = [UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIFontWeightSemibold];
     UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:sym withConfiguration:ic]];
     iv.tintColor = tint;
     iv.contentMode = UIViewContentModeScaleAspectFit;
     iv.translatesAutoresizingMaskIntoConstraints = NO;
     [iconBg addSubview:iv];
+    [NSLayoutConstraint activateConstraints:@[
+        [iconBg.widthAnchor constraintEqualToConstant:32],
+        [iconBg.heightAnchor constraintEqualToConstant:32],
+        [iv.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
+        [iv.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor]
+    ]];
+    [iconBg setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [iconBg setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    return iconBg;
+}
 
+- (UIView *)makeNavRowWithIcon:(NSString *)sym color:(UIColor *)tint title:(NSString *)title subtitle:(NSString *)subtitle subOut:(UILabel **)subOut action:(SEL)action {
+    UIView *wrap = [[UIView alloc] init];
+    wrap.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIView *iconBg = [self makeRowIcon:sym color:tint];
     UILabel *tL = MKLabel(title, 15, UIFontWeightSemibold, CBNInk());
+    tL.numberOfLines = 1;
+    tL.userInteractionEnabled = NO;
     UILabel *sL = MKLabel(subtitle, 12, UIFontWeightRegular, CBNSub());
-    sL.numberOfLines = 0;
+    sL.numberOfLines = 1;
+    sL.lineBreakMode = NSLineBreakByTruncatingTail;
+    sL.userInteractionEnabled = NO;
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    textSt.userInteractionEnabled = NO;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIImageSymbolConfiguration *chCfg = [UIImageSymbolConfiguration configurationWithPointSize:12 weight:UIFontWeightSemibold];
+    UIImageView *arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"chevron.right" withConfiguration:chCfg]];
+    arrow.tintColor = [UIColor tertiaryLabelColor];
+    arrow.contentMode = UIViewContentModeScaleAspectFit;
+    arrow.userInteractionEnabled = NO;
+    arrow.translatesAutoresizingMaskIntoConstraints = NO;
+    [arrow.widthAnchor constraintEqualToConstant:10].active = YES;
+    [arrow setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [arrow setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iconBg, textSt, arrow]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(11, 14, 11, 14);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.userInteractionEnabled = NO;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrap addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.topAnchor constraintEqualToAnchor:wrap.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor],
+        [wrap.heightAnchor constraintGreaterThanOrEqualToConstant:56]
+    ]];
+
+    wrap.userInteractionEnabled = YES;
+    [wrap addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self action:action]];
+    wrap.isAccessibilityElement = YES;
+    wrap.accessibilityTraits = UIAccessibilityTraitButton;
+    wrap.accessibilityLabel = [NSString stringWithFormat:@"%@，%@", title, subtitle];
+    if (subOut) *subOut = sL;
+    return wrap;
+}
+
+- (UIView *)buildSwitchRowWithIcon:(NSString *)sym color:(UIColor *)tint title:(NSString *)title subtitle:(NSString *)subtitle subOut:(UILabel **)subOut switchOut:(UISwitch **)swOut action:(SEL)action {
+    UIView *wrap = [[UIView alloc] init];
+    wrap.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIView *iconBg = [self makeRowIcon:sym color:tint];
+    UILabel *tL = MKLabel(title, 15, UIFontWeightSemibold, CBNInk());
+    tL.numberOfLines = 1;
+    tL.lineBreakMode = NSLineBreakByTruncatingTail;
+    [tL setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    UILabel *sL = MKLabel(subtitle, 12, UIFontWeightRegular, CBNSub());
+    sL.numberOfLines = 2;
+    sL.lineBreakMode = NSLineBreakByTruncatingTail;
+    [sL setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *textSt = [[UIStackView alloc] initWithArrangedSubviews:@[tL, sL]];
+    textSt.axis = UILayoutConstraintAxisVertical;
+    textSt.spacing = 2;
+    [textSt setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    [textSt setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
 
     UISwitch *sw = [[UISwitch alloc] init];
     sw.onTintColor = tint;
+    sw.accessibilityLabel = title;
     sw.translatesAutoresizingMaskIntoConstraints = NO;
+    [sw setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [sw setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
 
-    for (UIView *v in @[iconBg, tL, sL, sw]) [cv addSubview:v];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[iconBg, textSt, sw]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    row.layoutMargins = UIEdgeInsetsMake(11, 14, 11, 14);
+    row.layoutMarginsRelativeArrangement = YES;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [wrap addSubview:row];
     [NSLayoutConstraint activateConstraints:@[
-        [iconBg.leadingAnchor constraintEqualToAnchor:cv.leadingAnchor constant:16],
-        [iconBg.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
-        [iconBg.widthAnchor constraintEqualToConstant:34],
-        [iconBg.heightAnchor constraintEqualToConstant:34],
-        [iv.centerXAnchor constraintEqualToAnchor:iconBg.centerXAnchor],
-        [iv.centerYAnchor constraintEqualToAnchor:iconBg.centerYAnchor],
-        [tL.topAnchor constraintEqualToAnchor:cv.topAnchor constant:12],
-        [tL.leadingAnchor constraintEqualToAnchor:iconBg.trailingAnchor constant:12],
-        [tL.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
-        [sL.topAnchor constraintEqualToAnchor:tL.bottomAnchor constant:2],
-        [sL.leadingAnchor constraintEqualToAnchor:tL.leadingAnchor],
-        [sL.trailingAnchor constraintLessThanOrEqualToAnchor:sw.leadingAnchor constant:-10],
-        [sL.bottomAnchor constraintEqualToAnchor:cv.bottomAnchor constant:-12],
-        [sw.centerYAnchor constraintEqualToAnchor:cv.centerYAnchor],
-        [sw.trailingAnchor constraintEqualToAnchor:cv.trailingAnchor constant:-16],
-        [card.heightAnchor constraintGreaterThanOrEqualToConstant:60]
+        [row.topAnchor constraintEqualToAnchor:wrap.topAnchor],
+        [row.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor],
+        [row.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor],
+        [row.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor],
+        [wrap.heightAnchor constraintGreaterThanOrEqualToConstant:56]
     ]];
     if (subOut) *subOut = sL;
     if (swOut) *swOut = sw;
-    return card;
+    return wrap;
 }
 
-- (UIView *)buildDirLockToggleCard {
+- (UIView *)buildDirLockToggleRow {
     UILabel *sub = nil;
     UISwitch *sw = nil;
-    UIView *card = [self buildSwitchCardWithIcon:@"lock.shield.fill" color:CBNGreen()
-                                           title:@"目录防回写锁"
-                                        subtitle:@"防止系统覆盖配置 · 切 eSIM 或进卡贴菜单前关闭（不删配置）"
-                                          subOut:&sub switchOut:&sw action:@selector(onToggleDirLock:)];
+    UIView *row = [self buildSwitchRowWithIcon:@"lock.shield.fill" color:CBNGreen()
+                                         title:@"目录防回写锁"
+                                      subtitle:@"切 eSIM 或进卡贴菜单前关闭"
+                                        subOut:&sub switchOut:&sw action:@selector(onToggleDirLock:)];
     _dirLockSubLabel = sub;
     _dirLockSwitch = sw;
-    return card;
+    return row;
 }
 
-- (UIView *)buildWiFiSAToggleCard {
+- (UIView *)buildWiFiSAToggleRow {
     UISwitch *sw = nil;
-    UIView *card = [self buildSwitchCardWithIcon:@"wifi" color:CBNBlue()
-                                           title:@"连 Wi-Fi 保持 5G SA"
-                                        subtitle:@"实验选项：仅影响大陆 / CUniq HK / Singtel，重开生效（港澳漫游默认开启）"
-                                          subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
+    UIView *row = [self buildSwitchRowWithIcon:@"wifi" color:CBNBlue()
+                                         title:@"连 Wi-Fi 保持 5G SA"
+                                      subtitle:@"实验 · 重开生效（漫游默认开）"
+                                        subOut:NULL switchOut:&sw action:@selector(onToggleWiFiSA:)];
     sw.on = [NSUserDefaults.standardUserDefaults boolForKey:@"sa_on_wifi_enabled"];
     _wifiSASwitch = sw;
-    return card;
+    return row;
 }
 
 - (void)refreshDirLockCard {
@@ -1541,10 +1656,10 @@
     NSInteger tot = [ls[@"total"] integerValue];
     [_dirLockSwitch setOn:allLocked animated:YES];
     _dirLockSubLabel.text = !readable
-        ? @"待授权读取 · 切 eSIM 或进卡贴菜单前关闭"
+        ? @"待授权读取 · 切 eSIM 前可关闭"
         : (allLocked
-            ? [NSString stringWithFormat:@"%ld/%ld 已锁定 · 切 eSIM 前可先关闭（不删配置）", (long)lc, (long)tot]
-            : [NSString stringWithFormat:@"%ld/%ld 锁定 · 已解锁状态可切 eSIM 或操作卡贴", (long)lc, (long)tot]);
+            ? [NSString stringWithFormat:@"%ld/%ld 已锁定 · 切 eSIM 前关闭", (long)lc, (long)tot]
+            : [NSString stringWithFormat:@"%ld/%ld 锁定 · 已解锁可操作卡贴", (long)lc, (long)tot]);
 }
 
 - (void)onToggleDirLock:(UISwitch *)sender {
